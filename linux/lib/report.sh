@@ -311,7 +311,8 @@ EOF
         eh="$(html_escape "$h")"
         ecat="$(html_escape "$cat")"
         eitem="$(html_escape "$item")"
-        eval_s="$(html_escape "$val")"
+        # 將以分號區隔的多筆清單自動斷行，提升報表閱讀清晰度
+        eval_s="$(html_escape "$val" | sed 's/[[:space:]]*;[[:space:]]*/<br\/>/g')"
         est="$(html_escape "$st")"
         enote="$(html_escape "$note")"
         printf '<tr data-idx="%d" data-host="%s" data-cat="%s" data-status="%s"><td class="col-host">%s</td><td class="col-cat">%s</td><td class="col-item">%s</td><td class="col-val">%s</td><td class="col-status"><span class="badge %s">%s</span></td><td class="col-note">%s</td></tr>\n' \

@@ -310,7 +310,7 @@ details.guide-wrap summary{cursor:pointer;font-weight:700;color:var(--navy);padd
         "<div class='action-card $($_.Level)'><h3>$encHost — $encHead</h3><ol>$lis</ol></div>"
     }) -join ''
 
-    # 手動組裝結構化表格列（中文表頭、主機不折行、Status 膠囊標籤）
+    # 手動組裝結構化表格列（中文表頭、主機不折行、多筆清單自動斷行、Status 膠囊標籤）
     $sbRows = New-Object System.Text.StringBuilder
     $rowIdx = 0
     foreach ($r in $Results) {
@@ -318,9 +318,14 @@ details.guide-wrap summary{cursor:pointer;font-weight:700;color:var(--navy);padd
         $h = [System.Net.WebUtility]::HtmlEncode([string]$r.Computer)
         $c = [System.Net.WebUtility]::HtmlEncode([string]$r.Category)
         $i = [System.Net.WebUtility]::HtmlEncode([string]$r.Item)
-        $v = [System.Net.WebUtility]::HtmlEncode([string]$r.Value)
+        $vRaw = [System.Net.WebUtility]::HtmlEncode([string]$r.Value)
+        # 將以分號區隔的多筆清單與總數前綴自動斷行，提升報表閱讀清晰度
+        $v = $vRaw -replace '\s*;\s*', '<br/>'
+        $v = $v -replace '(共\s*\d+\s*[個份筆項][^：]*：)', '$1<br/>'
+        $v = $v -replace '(HotFix：)', '$1<br/>'
+        $v = $v -replace "`r?`n", '<br/>'
         $s = [System.Net.WebUtility]::HtmlEncode([string]$r.Status)
-        $n = [System.Net.WebUtility]::HtmlEncode([string]$r.Note)
+        $n = [System.Net.WebUtility]::HtmlEncode([string]$r.Note) -replace "`r?`n", '<br/>'
         [void]$sbRows.AppendLine("<tr data-idx='$rowIdx' data-host='$h' data-cat='$c' data-status='$s'><td class='col-host'>$h</td><td class='col-cat'>$c</td><td class='col-item'>$i</td><td class='col-val'>$v</td><td class='col-status'><span class='badge $s'>$s</span></td><td class='col-note'>$n</td></tr>")
     }
 
