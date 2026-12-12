@@ -205,6 +205,7 @@ function filterRows(mode, btn){
 </html>
 EOF
 
+    SECCHECK_LAST_HTML="$html_path"
     printf '\n\033[0;36m報告已輸出：\033[0m\n'
     printf '  %s\n' "$csv_path"
     printf '  %s\n' "$html_path"

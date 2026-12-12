@@ -21,6 +21,7 @@ TOOL_VERSION="2.1.0"
 REPO_BASE_URL="${REPO_BASE_URL:-https://raw.githubusercontent.com/mydymailbox/SecCheck-Toolkit/main}"
 OUTPUT_DIR=""
 FORCE_ONLINE=0
+NO_OPEN_REPORT=0
 LOG_DAYS=14
 
 # 解析命令列參數（檢查參數值存在，避免缺值時 shift 2 造成無窮迴圈）
@@ -54,8 +55,12 @@ while [[ $# -gt 0 ]]; do
             FORCE_ONLINE=1
             shift
             ;;
+        --no-open)
+            NO_OPEN_REPORT=1
+            shift
+            ;;
         -h|--help)
-            echo "用法：sudo bash seccheck.sh [-o|--output 輸出目錄] [--days 回溯天數] [--repo 來源網址] [--force-online]"
+            echo "用法：sudo bash seccheck.sh [-o|--output 輸出目錄] [--days 回溯天數] [--repo 來源網址] [--force-online] [--no-open]"
             exit 0
             ;;
         *)
@@ -178,3 +183,13 @@ fi
 # 5. 輸出主控台摘要並匯出 CSV / HTML 報告
 print_console_report
 export_reports "$OUTPUT_DIR" "$RUN_MODE" "$TOOL_VERSION" "$LOADED_MOD_NAMES"
+
+# 6. 若本機具備圖形桌面環境且未停用自動開啟，則自動以預設瀏覽器開啟 HTML 報告
+if [[ "$NO_OPEN_REPORT" -eq 0 && -n "${SECCHECK_LAST_HTML:-}" && -f "$SECCHECK_LAST_HTML" ]]; then
+    if [[ -n "${DISPLAY:-}" || -n "${WAYLAND_DISPLAY:-}" ]]; then
+        if command -v xdg-open >/dev/null 2>&1; then
+            printf '\033[0;32m正在自動開啟 HTML 檢查報告...\033[0m\n'
+            nohup xdg-open "$SECCHECK_LAST_HTML" >/dev/null 2>&1 &
+        fi
+    fi
+fi

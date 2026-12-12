@@ -21,7 +21,7 @@
   & ([scriptblock]::Create($s)) -OutputDir 'C:\Temp\SecCheck_Report' -RequiredKB KB5143584
   ```
 - **離線執行**：下載專案 ZIP 解壓後，對 `Run-SecCheck.bat` 按右鍵「以系統管理員身分執行」。
-- **常用進階參數**：`-ComputerName WEB01,WEB02`、`-ComputerListFile .\hosts.txt`、`-OutputDir <路徑>`、`-PatchDate <日期>`、`-Since <日期>`、`-LogDays <天數>`、`-RequiredKB KB1,KB2`、`-ForceOnline`。
+- **常用進階參數**：`-ComputerName WEB01,WEB02`、`-ComputerListFile .\hosts.txt`、`-OutputDir <路徑>`、`-PatchDate <日期>`、`-Since <日期>`、`-LogDays <天數>`、`-RequiredKB KB1,KB2`、`-ForceOnline`、`-NoOpenReport`（停用自動開啟 HTML 報告）。
 
 ### Linux 主機（Ubuntu / Debian / RHEL / CentOS / Rocky / Alma 等）
 
@@ -34,7 +34,7 @@ curl -fsSL https://raw.githubusercontent.com/mydymailbox/SecCheck-Toolkit/main/l
   curl -fsSL https://raw.githubusercontent.com/mydymailbox/SecCheck-Toolkit/main/linux/seccheck.sh | sudo bash -s -- --output /tmp/SecCheck_Report
   ```
 - **離線執行**：下載專案 ZIP 解壓後執行 `sudo bash ./linux/seccheck.sh`。
-- **常用進階參數**：`-o|--output <路徑>`、`--days <天數>`、`--repo <來源網址>`、`--force-online`。
+- **常用進階參數**：`-o|--output <路徑>`、`--days <天數>`、`--repo <來源網址>`、`--force-online`、`--no-open`（停用自動開啟 HTML 報告）。
 
 ---
 

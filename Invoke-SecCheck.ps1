@@ -26,7 +26,8 @@ param(
     [Nullable[int]]$LogDays = $null,
     [string[]]$RequiredKB = @(),
     [string]$RepoBaseUrl = 'https://raw.githubusercontent.com/mydymailbox/SecCheck-Toolkit/main',
-    [switch]$ForceOnline
+    [switch]$ForceOnline,
+    [switch]$NoOpenReport
 )
 
 $ErrorActionPreference = 'Stop'
@@ -241,4 +242,16 @@ if ([string]::IsNullOrWhiteSpace($OutputDir)) {
 
 # 8. 匯出 CSV 與 HTML 互動式報告
 $loadedNames = @($modulePayloads | ForEach-Object { $_.Name })
-Export-SecurityReport -Results $all -Summaries $summaries -OutputDir $OutputDir -PatchDate $effPatchDate -Since $effSince -LogDays $effLogDays -ToolVersion $toolVersion -RunMode $runMode -LoadedModules $loadedNames | Out-Null
+$reportInfo  = Export-SecurityReport -Results $all -Summaries $summaries -OutputDir $OutputDir -PatchDate $effPatchDate -Since $effSince -LogDays $effLogDays -ToolVersion $toolVersion -RunMode $runMode -LoadedModules $loadedNames
+
+# 9. 檢查完成後自動以預設瀏覽器開啟 HTML 報告（排程或非互動環境自動略過）
+if (-not $NoOpenReport -and $reportInfo -and $reportInfo.HtmlPath -and (Test-Path -LiteralPath $reportInfo.HtmlPath)) {
+    if ([Environment]::UserInteractive) {
+        try {
+            Write-Host '正在自動開啟 HTML 檢查報告...' -ForegroundColor Green
+            Start-Process -FilePath $reportInfo.HtmlPath
+        } catch {
+            Write-Warning "無法自動開啟瀏覽器，請手動開啟：$($reportInfo.HtmlPath)"
+        }
+    }
+}
