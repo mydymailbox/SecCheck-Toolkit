@@ -412,9 +412,20 @@ body.is-en span.lang-en{display:inline}
 </style>
 '@
 
-    # 建立「涵蓋漏洞與資安事件總覽（分頁 2）」雙語卡片 HTML
+    # 建立「涵蓋漏洞與資安事件總覽（分頁 2）」雙語卡片 HTML（自動依發布日期由新到舊排序，常駐基線置後）
+    $sevRank = @{ 'CRITICAL' = 3; 'HIGH' = 2; 'BASELINE' = 1 }
+    $sortedModules = @($LoadedModules | Sort-Object -Descending -Property @(
+        {
+            $rel = if ($_ -isnot [string] -and $_.releasedAt) { [string]$_.releasedAt } else { '' }
+            if ($rel -match '^(\d{4})-(\d{2})-(\d{2})$') { [int]("$($Matches[1])$($Matches[2])$($Matches[3])") }
+            elseif ($rel -match '^(\d{4})-(\d{2})$')     { [int]("$($Matches[1])$($Matches[2])00") }
+            else                                         { 0 }
+        },
+        { if ($_ -isnot [string] -and $_.kev -eq $true) { 1 } else { 0 } },
+        { if ($_ -isnot [string] -and $_.severity -and $sevRank.ContainsKey([string]$_.severity)) { $sevRank[[string]$_.severity] } else { 0 } }
+    ))
     $sbAdv = New-Object System.Text.StringBuilder
-    foreach ($m in $LoadedModules) {
+    foreach ($m in $sortedModules) {
         if ($m -is [string]) {
             $mNameZh = [System.Net.WebUtility]::HtmlEncode($m)
             $mNameEn = $mNameZh
