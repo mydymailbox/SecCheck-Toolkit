@@ -1,0 +1,58 @@
+{
+  "projectName": "SecCheck-Toolkit",
+  "version": "2.0.0",
+  "updatedAt": "2026-12-12",
+  "description": "模組化資安漏洞與弱點唯讀檢查工具箱（支援 GitHub 線上即時執行與離線雙模式）",
+  "defaults": {
+    "patchDate": "2026-12-08",
+    "since": "2026-12-01",
+    "logDays": 14
+  },
+  "libraries": [
+    "lib/Report-Generator.ps1"
+  ],
+  "modules": [
+    {
+      "id": "01-os-edr",
+      "name": "作業系統與端點防護檢查",
+      "file": "checks/01-OS-And-EDR.ps1",
+      "enabled": true,
+      "cves": ["CVE-2026-142748", "CVE-2026-145705"]
+    },
+    {
+      "id": "02-dotnet-patch",
+      "name": ".NET Framework 與 Windows 安全更新檢查",
+      "file": "checks/02-DotNet-And-Patch.ps1",
+      "enabled": true,
+      "cves": ["CVE-2026-142748", "CVE-2026-145705"]
+    },
+    {
+      "id": "03-httpsys-iis2bleed",
+      "name": "HTTP.sys (iis2bleed) 緩解設定檢查",
+      "file": "checks/03-HTTP-Sys-iis2bleed.ps1",
+      "enabled": true,
+      "cves": ["CVE-2026-145705"]
+    },
+    {
+      "id": "04-iis-config",
+      "name": "IIS 元件、組態、防火牆與金鑰強化檢查",
+      "file": "checks/04-IIS-Config-And-Hardening.ps1",
+      "enabled": true,
+      "cves": ["CVE-2026-142748"]
+    },
+    {
+      "id": "05-logs-webshell",
+      "name": "IIS / HTTPERR 日誌與疑似 Web Shell 檢查",
+      "file": "checks/05-Logs-And-WebShell.ps1",
+      "enabled": true,
+      "cves": ["CVE-2026-142748", "CVE-2026-145705"]
+    },
+    {
+      "id": "06-process-ioc",
+      "name": "w3wp 子程序與入侵指標 (IOC) 檢查",
+      "file": "checks/06-Process-And-IOC.ps1",
+      "enabled": true,
+      "cves": ["CVE-2026-142748"]
+    }
+  ]
+}

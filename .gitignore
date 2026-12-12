@@ -1,0 +1,11 @@
+# 排除檢查報告輸出目錄與暫存檔
+SecCheck_Report/
+IIS_Security_Report/
+NemesIIS_Report/
+*_Report/
+*.csv
+*.html
+*.log
+*.zip
+.DS_Store
+Thumbs.db
