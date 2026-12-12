@@ -216,10 +216,31 @@ body{font-family:"Microsoft JhengHei","Noto Sans TC","Segoe UI",sans-serif;font-
 .kpi .num{font-size:26px;font-weight:700;margin-top:4px;line-height:1.1}
 .kpi.crit .num{color:var(--red)}.kpi.warn .num{color:var(--amber)}.kpi.ok .num{color:var(--green)}
 .kpi .hint{font-size:11.5px;color:var(--muted);margin-top:3px}
-.mod-wrap{margin-top:12px;background:var(--card);border:1px solid var(--border);border-radius:10px;padding:8px 14px}
-.mod-wrap summary{cursor:pointer;font-size:12.5px;color:var(--muted);font-weight:600;user-select:none}
-.mod-badges{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
-.mod-badge{background:#eef2f7;color:#334155;border:1px solid #d5e0ec;padding:2px 9px;border-radius:999px;font-size:12px}
+.tabs{display:flex;gap:8px;margin-top:16px;border-bottom:2px solid var(--border);padding-bottom:0}
+.tab-btn{padding:10px 18px;border:1px solid transparent;border-bottom:none;border-radius:10px 10px 0 0;background:#e9eef5;color:#475569;cursor:pointer;font-family:inherit;font-size:13.5px;font-weight:700;transition:all .15s;margin-bottom:-2px}
+.tab-btn:hover{background:#dce5f0;color:#0f2942}
+.tab-btn.active{background:var(--card);color:var(--navy);border-color:var(--border);border-bottom:2px solid var(--card)}
+.tab-pane{display:none}
+.tab-pane.active{display:block}
+.advisory-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(420px,1fr));gap:14px;margin-top:16px}
+.adv-card{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:16px 18px;box-shadow:0 2px 6px rgba(0,0,0,.04);border-top:4px solid var(--navy2);display:flex;flex-direction:column;gap:8px}
+.adv-card.CRITICAL{border-top-color:var(--red)}
+.adv-card.HIGH{border-top-color:#ea580c}
+.adv-card.BASELINE{border-top-color:#0284c7}
+.adv-head{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap}
+.adv-title{margin:0;font-size:15px;font-weight:700;color:var(--navy)}
+.adv-tags{display:flex;flex-wrap:wrap;gap:5px;align-items:center}
+.adv-pill{display:inline-block;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:700;letter-spacing:.3px}
+.adv-pill.sev-CRITICAL{background:var(--red-bg);color:var(--red);border:1px solid var(--red-bd)}
+.adv-pill.sev-HIGH{background:#fff7ed;color:#c2410c;border:1px solid #fed7aa}
+.adv-pill.sev-BASELINE{background:#e0f2fe;color:#0369a1;border:1px solid #bae6fd}
+.adv-pill.kev{background:#dc2626;color:#fff}
+.adv-pill.date{background:#f1f5f9;color:#475569;border:1px solid #cbd5e1}
+.adv-pill.cve{background:#eef2ff;color:#3730a3;border:1px solid #c7d2fe;font-family:Consolas,monospace}
+.adv-sec{font-size:13px;color:#334155;line-height:1.6}
+.adv-sec b{color:#0f2942}
+.adv-incident{background:#f8fafc;border-left:3px solid #94a3b8;padding:8px 11px;border-radius:0 6px 6px 0;font-size:12.5px;color:#475569}
+.adv-card.CRITICAL .adv-incident{background:#fef2f2;border-left-color:#dc2626;color:#7f1d1d}
 .action-card{margin-top:14px;padding:14px 18px;border-radius:10px;border:1px solid var(--green-bd);border-left:5px solid var(--green);background:var(--green-bg);box-shadow:0 1px 3px rgba(0,0,0,.04)}
 .action-card.CRIT{border-color:var(--red-bd);border-left-color:var(--red);background:var(--red-bg)}
 .action-card.WARN{border-color:var(--amber-bd);border-left-color:var(--amber);background:var(--amber-bg)}
@@ -256,10 +277,11 @@ body.is-en .lang-zh{display:none}
 body.is-en .lang-en{display:block}
 @media print{
   body{background:#fff;padding:0;font-size:11.5px}
-  .header-actions,.toolbar,.mod-wrap{display:none!important}
-  .header,.kpi,.action-card,.badge{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .header-actions,.toolbar,.tabs{display:none!important}
+  .tab-pane{display:block!important}
+  .header,.kpi,.action-card,.badge,.adv-card,.adv-pill{-webkit-print-color-adjust:exact;print-color-adjust:exact}
   .panel{box-shadow:none;border:1px solid #cbd5e1}
-  tr{page-break-inside:avoid}
+  tr,.adv-card{page-break-inside:avoid}
 }
 </style>
 </head>
@@ -289,11 +311,12 @@ body.is-en .lang-en{display:block}
     <div class="kpi info"><div class="label" data-i18n="kpiTotal">掃描檢查總數</div><div class="num">${total_cnt}</div><div class="hint" data-i18n="kpiTotalHint">涵蓋 ${mod_cnt} 個模組</div></div>
   </div>
 
-  <details class="mod-wrap">
-    <summary data-i18n="modSummary">已載入 ${mod_cnt} 個檢查模組（點擊展開清單）</summary>
-    <div class="mod-badges">${mod_badges}</div>
-  </details>
+  <div class="tabs">
+    <button type="button" class="tab-btn active" data-i18n="tabResults" onclick="switchTab('paneResults',this)">📊 掃描結果儀表板</button>
+    <button type="button" class="tab-btn" data-i18n="tabAdvisories" onclick="switchTab('paneAdvisories',this)">🛡️ 涵蓋漏洞與資安事件總覽 (${mod_cnt})</button>
+  </div>
 
+  <div id="paneResults" class="tab-pane active">
   <div class="action-card ${card_cls}">
     <div class="lang-zh">
       <h3>$(html_escape "$host") — $(html_escape "$headline")</h3>
@@ -347,6 +370,62 @@ EOF
       </table>
     </div>
   </div>
+  </div>
+
+  <div id="paneAdvisories" class="tab-pane">
+    <div class="advisory-grid">
+      <div class="adv-card CRITICAL">
+        <div class="lang-zh">
+          <div class="adv-head"><h3 class="adv-title">作業系統、核心版本與 Linux 重大 CVE 檢查</h3><div class="adv-tags"><span class="adv-pill sev-CRITICAL">CRITICAL</span><span class="adv-pill kev">CISA KEV 積極利用中</span><span class="adv-pill date">發布：2026-12</span></div></div>
+          <div class="adv-tags" style="margin-top:6px"><span class="adv-pill cve">CVE-2026-52910</span></div>
+          <div class="adv-sec" style="margin-top:8px"><b>主要問題與檢查範圍：</b>檢查發行版是否已終止支援 (EOL)、Kernel 版本、待重開機狀態、kernel.unprivileged_bpf_disabled 緩解開關與待安裝安全套件。</div>
+          <div class="adv-incident"><b>資安事件背景：</b>CVE-2026-52910 為 Linux Kernel BPF reuseport 競爭條件（UAF）本機提權漏洞，已遭野外積極利用（含 AI 輔助攻擊活動鎖定 Ubuntu 企業主機）並於 2026 年 12 月列入 CISA KEV。</div>
+        </div>
+        <div class="lang-en">
+          <div class="adv-head"><h3 class="adv-title">OS Lifecycle, Kernel &amp; Critical Linux CVEs</h3><div class="adv-tags"><span class="adv-pill sev-CRITICAL">CRITICAL</span><span class="adv-pill kev">CISA KEV Exploited</span><span class="adv-pill date">Released: 2026-12</span></div></div>
+          <div class="adv-tags" style="margin-top:6px"><span class="adv-pill cve">CVE-2026-52910</span></div>
+          <div class="adv-sec" style="margin-top:8px"><b>Core Issue &amp; Scope:</b> Checks OS EOL status, running kernel version, pending reboot flags, unprivileged_bpf_disabled mitigation, and pending security updates.</div>
+          <div class="adv-incident"><b>Incident Context:</b> CVE-2026-52910 is a Linux Kernel BPF reuseport UAF local privilege escalation flaw actively exploited in the wild and added to CISA KEV in Dec 2026.</div>
+        </div>
+      </div>
+      <div class="adv-card HIGH">
+        <div class="lang-zh">
+          <div class="adv-head"><h3 class="adv-title">OpenSSH、sudo 與高權限帳號安全檢查</h3><div class="adv-tags"><span class="adv-pill sev-HIGH">HIGH</span><span class="adv-pill date">發布：常駐基線</span></div></div>
+          <div class="adv-sec" style="margin-top:8px"><b>主要問題與檢查範圍：</b>檢查 OpenSSH 版本與 sshd_config（PermitRootLogin、PasswordAuthentication、空密碼）、sudo NOPASSWD 免密提權規則、非 root UID 0 帳號與無密碼帳號。</div>
+          <div class="adv-incident"><b>資安事件背景：</b>SSH 暴力破解、過舊 OpenSSH 遠端漏洞及過度寬鬆的 sudo 免密規則為 Linux 伺服器遭入侵與提權之頭號管道。</div>
+        </div>
+        <div class="lang-en">
+          <div class="adv-head"><h3 class="adv-title">OpenSSH, sudo &amp; Privileged Account Audit</h3><div class="adv-tags"><span class="adv-pill sev-HIGH">HIGH</span><span class="adv-pill date">Released: Baseline</span></div></div>
+          <div class="adv-sec" style="margin-top:8px"><b>Core Issue &amp; Scope:</b> Audits OpenSSH version &amp; sshd_config (PermitRootLogin, PasswordAuthentication, empty passwords), sudo NOPASSWD rules, non-root UID 0, and passwordless accounts.</div>
+          <div class="adv-incident"><b>Incident Context:</b> SSH brute-force, unpatched OpenSSH remote flaws, and permissive sudo NOPASSWD rules remain the top Linux compromise and escalation vectors.</div>
+        </div>
+      </div>
+      <div class="adv-card HIGH">
+        <div class="lang-zh">
+          <div class="adv-head"><h3 class="adv-title">Web 服務、容器、對外監聽埠與防火牆檢查</h3><div class="adv-tags"><span class="adv-pill sev-HIGH">HIGH</span><span class="adv-pill date">發布：常駐基線</span></div></div>
+          <div class="adv-sec" style="margin-top:8px"><b>主要問題與檢查範圍：</b>盤點 Nginx / Apache / PHP / Docker 版本，偵測綁定於 0.0.0.0 / :: 之高風險管理或資料庫埠（23/2375/3306/5432/6379/11211/27017）與防火牆狀態。</div>
+          <div class="adv-incident"><b>資安事件背景：</b>無驗證對外暴露的 Docker API (2375)、Redis (6379) 與資料庫連接埠常在數分鐘內遭自動化掃描器植入挖礦木馬與勒索腳本。</div>
+        </div>
+        <div class="lang-en">
+          <div class="adv-head"><h3 class="adv-title">Web Services, Containers, Exposed Ports &amp; Firewall</h3><div class="adv-tags"><span class="adv-pill sev-HIGH">HIGH</span><span class="adv-pill date">Released: Baseline</span></div></div>
+          <div class="adv-sec" style="margin-top:8px"><b>Core Issue &amp; Scope:</b> Inventories Nginx/Apache/PHP/Docker, detects high-risk ports (23/2375/3306/5432/6379/11211/27017) bound to 0.0.0.0/::, and verifies host firewall status.</div>
+          <div class="adv-incident"><b>Incident Context:</b> Exposed Docker API (2375), Redis (6379), and database ports are routinely compromised within minutes by automated botnets deploying miners or ransomware.</div>
+        </div>
+      </div>
+      <div class="adv-card CRITICAL">
+        <div class="lang-zh">
+          <div class="adv-head"><h3 class="adv-title">持久化後門、可疑 SUID、WebShell 與異常程序 IOC 檢查</h3><div class="adv-tags"><span class="adv-pill sev-CRITICAL">CRITICAL</span><span class="adv-pill date">發布：常駐獵捕</span></div></div>
+          <div class="adv-sec" style="margin-top:8px"><b>主要問題與檢查範圍：</b>獵捕 /tmp、/dev/shm 與 memfd 無檔案執行程序、高風險目錄 root SUID 檔案、異常下載執行 crontab、網頁目錄近期異動疑似 WebShell 與 SSH 暴破紀錄。</div>
+          <div class="adv-incident"><b>資安事件背景：</b>現代 Linux 攻擊鏈偏好利用 memfd 無檔案執行與排程下載腳本躲避傳統檔案防毒，需透過即時程序與排程異常特徵主動獵捕。</div>
+        </div>
+        <div class="lang-en">
+          <div class="adv-head"><h3 class="adv-title">Persistence, Suspicious SUID, WebShell &amp; IOC Hunting</h3><div class="adv-tags"><span class="adv-pill sev-CRITICAL">CRITICAL</span><span class="adv-pill date">Released: Threat Hunt</span></div></div>
+          <div class="adv-sec" style="margin-top:8px"><b>Core Issue &amp; Scope:</b> Hunts /tmp, /dev/shm, and memfd fileless processes, suspicious root SUID binaries, malicious cron download-exec commands, recent web file changes, and SSH brute-force logs.</div>
+          <div class="adv-incident"><b>Incident Context:</b> Modern Linux intrusions heavily rely on memfd fileless execution and cron downloaders to evade signature-based AV, requiring proactive behavioral hunting.</div>
+        </div>
+      </div>
+    </div>
+  </div>
   <textarea id="summaryClipboard_zh" style="display:none">$(html_escape "$clip_text")</textarea>
   <textarea id="summaryClipboard_en" style="display:none">$(html_escape "$clip_text_en")</textarea>
 </div>
@@ -364,8 +443,7 @@ var I18N = {
     kpiWarn: 'WARN 警告複查', kpiWarnHint: '建議人工核對強化',
     kpiOk: 'OK 通過項目', kpiOkHint: '符合安全基準',
     kpiTotal: '掃描檢查總數', kpiTotalHint: '涵蓋 ${mod_cnt} 個模組',
-    modSummary: '已載入 ${mod_cnt} 個檢查模組（點擊展開清單）',
-    actionHint: '請優先篩選「僅看 FAIL」檢視立即修補項目，特別留意 Linux Kernel 漏洞（如 CVE-2026-52910）、SSH 安全設定、高風險監聽埠與異常持久化後門。',
+    tabResults: '📊 掃描結果儀表板', tabAdvisories: '🛡️ 涵蓋漏洞與資安事件總覽 (${mod_cnt})',
     btnAll: '全部 (${total_cnt})', btnFail: '僅看 FAIL (${SECCHECK_FAIL_COUNT})', btnFw: 'FAIL + WARN (${fw_cnt})', btnWarn: '僅看 WARN (${SECCHECK_WARN_COUNT})', btnOk: '僅看 OK (${SECCHECK_OK_COUNT})',
     btnSortOff: '依風險置頂排序', btnSortOn: '✓ 已依風險置頂',
     optAllCats: '全部分類', searchPh: '搜尋關鍵字（CVE / SSH / SUID...）',
@@ -381,8 +459,7 @@ var I18N = {
     kpiWarn: 'Warnings (WARN)', kpiWarnHint: 'Manual review recommended',
     kpiOk: 'Passed (OK)', kpiOkHint: 'Meets security baseline',
     kpiTotal: 'Total Checks', kpiTotalHint: 'Across ${mod_cnt} module(s)',
-    modSummary: 'Loaded ${mod_cnt} check module(s) (click to expand)',
-    actionHint: 'Filter by FAIL first to prioritize remediation, focusing on Linux Kernel CVEs (e.g. CVE-2026-52910), SSH hardening, exposed ports, and persistence IOCs.',
+    tabResults: '📊 Scan Results Dashboard', tabAdvisories: '🛡️ Covered CVEs & Advisories (${mod_cnt})',
     btnAll: 'All (${total_cnt})', btnFail: 'FAIL Only (${SECCHECK_FAIL_COUNT})', btnFw: 'FAIL + WARN (${fw_cnt})', btnWarn: 'WARN Only (${SECCHECK_WARN_COUNT})', btnOk: 'OK Only (${SECCHECK_OK_COUNT})',
     btnSortOff: 'Sort by Risk', btnSortOn: '✓ Sorted by Risk',
     optAllCats: 'All Categories', searchPh: 'Search keyword (CVE / SSH / SUID...)',
@@ -471,6 +548,15 @@ function applyLang(lang){
   applyFilters();
 }
 function toggleLang(){ applyLang(currentLang === 'zh' ? 'en' : 'zh'); }
+function switchTab(tabId, btn){
+  var panes = document.querySelectorAll('.tab-pane');
+  for (var i = 0; i < panes.length; i++) panes[i].classList.remove('active');
+  var btns = document.querySelectorAll('.tab-btn');
+  for (var j = 0; j < btns.length; j++) btns[j].classList.remove('active');
+  var target = document.getElementById(tabId);
+  if (target) target.classList.add('active');
+  if (btn) btn.classList.add('active');
+}
 (function initDashboard(){
   var rows = document.querySelectorAll('#reportTable tbody tr');
   var cats = {};

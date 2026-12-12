@@ -17,7 +17,7 @@
 
 set -u
 
-TOOL_VERSION="2.3.0"
+TOOL_VERSION="2.4.0"
 REPO_BASE_URL="${REPO_BASE_URL:-https://raw.githubusercontent.com/mydymailbox/SecCheck-Toolkit/main}"
 OUTPUT_DIR=""
 FORCE_ONLINE=0

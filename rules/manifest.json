@@ -1,6 +1,6 @@
 {
   "projectName": "SecCheck-Toolkit",
-  "version": "2.3.0",
+  "version": "2.4.0",
   "updatedAt": "2026-12-12",
   "description": "跨平台模組化資安漏洞與弱點唯讀檢查工具箱（支援 Windows PowerShell 與 Linux Bash）",
   "defaults": {
@@ -15,65 +15,137 @@
     {
       "id": "01-os-edr",
       "name": "作業系統與端點防護檢查",
+      "nameEn": "OS Lifecycle & Endpoint Protection (EDR/AV)",
       "file": "checks/01-OS-And-EDR.ps1",
       "enabled": true,
-      "cves": ["CVE-2026-142748", "CVE-2026-145705"]
+      "releasedAt": "2026-12-08",
+      "severity": "HIGH",
+      "kev": false,
+      "cves": ["CVE-2026-142748", "CVE-2026-145705"],
+      "summaryZh": "檢核 Windows 作業系統版本是否已終止支援（如 Server 2012/2012 R2 無官方修補），並盤點本機是否運行常見 EDR / 防毒代理服務。",
+      "summaryEn": "Checks whether the Windows OS is End-of-Life (e.g., Server 2012/2012 R2 with no official patches) and detects active EDR/AV services.",
+      "incidentZh": "2026 年 12 月 IIS 重大漏洞爆發後，CERT-EU 特別示警已終止支援的 Server 2012 系列無法獲得修補，成為攻擊者首要鎖定目標。",
+      "incidentEn": "Following the Dec 2026 IIS zero-day wave, CERT-EU warned that EOL Server 2012/2012 R2 hosts receive no patches and are prime targets."
     },
     {
       "id": "02-dotnet-patch",
       "name": ".NET Framework 與 Windows 安全更新檢查",
+      "nameEn": ".NET Framework & Windows Security Updates (NemesIIS)",
       "file": "checks/02-DotNet-And-Patch.ps1",
       "enabled": true,
-      "cves": ["CVE-2026-142748", "CVE-2026-145705"]
+      "releasedAt": "2026-12-08",
+      "severity": "CRITICAL",
+      "kev": true,
+      "cves": ["CVE-2026-142748", "CVE-2026-145705"],
+      "summaryZh": "檢查 .NET Framework 3.5 / 4.6.2~4.8.1 受影響版本、System.Web.dll 核心修補時間、WUA / HotFix 安全更新與待重開機狀態。",
+      "summaryEn": "Checks affected .NET Framework 3.5 / 4.6.2-4.8.1 versions, System.Web.dll patch timestamps, WUA/HotFix security updates, and pending reboot flags.",
+      "incidentZh": "CVE-2026-142748（NemesIIS，CVSS 9.8）於 2026-12-08 揭露後即遭大規模野外利用，攻擊者單一 HTTP 請求即可在未驗證下觸發遠端程式碼執行（RCE）並植入 WebShell 與挖礦程式。",
+      "incidentEn": "CVE-2026-142748 (NemesIIS, CVSS 9.8) saw rapid mass exploitation right after Dec 8, 2026 disclosure, enabling unauthenticated RCE via a single crafted HTTP request."
     },
     {
       "id": "03-httpsys-iis2bleed",
       "name": "HTTP.sys (iis2bleed) 緩解設定檢查",
+      "nameEn": "HTTP.sys (iis2bleed) Memory Disclosure Mitigation",
       "file": "checks/03-HTTP-Sys-iis2bleed.ps1",
       "enabled": true,
-      "cves": ["CVE-2026-145705"]
+      "releasedAt": "2026-12-08",
+      "severity": "HIGH",
+      "kev": false,
+      "cves": ["CVE-2026-145705"],
+      "summaryZh": "檢查 Windows HTTP.sys 驅動程式之 HTTP/2 與 HTTP/3 機碼設定，評估在尚未套用累積更新前的暫時緩解狀態。",
+      "summaryEn": "Inspects Windows HTTP.sys HTTP/2 and HTTP/3 registry parameters to evaluate temporary mitigation prior to applying cumulative updates.",
+      "incidentZh": "CVE-2026-145705（iis2bleed）為 HTTP.sys 越界讀取漏洞，未驗證攻擊者可外洩伺服器記憶體內容（含 web.config 與 ASP.NET machineKey），進而串聯達成完整 RCE。",
+      "incidentEn": "CVE-2026-145705 (iis2bleed) is an HTTP.sys out-of-bounds read flaw allowing unauthenticated attackers to leak server memory, including web.config and machineKeys."
     },
     {
       "id": "04-iis-config",
       "name": "IIS 元件、組態、防火牆與金鑰強化檢查",
+      "nameEn": "IIS Components, Request Filtering, Firewall & machineKey",
       "file": "checks/04-IIS-Config-And-Hardening.ps1",
       "enabled": true,
-      "cves": ["CVE-2026-142748"]
+      "releasedAt": "2026-12-08",
+      "severity": "HIGH",
+      "kev": true,
+      "cves": ["CVE-2026-142748"],
+      "summaryZh": "盤點 IIS 站台與傳統 ASP.NET 元件、Request Filtering（allowDoubleEscaping）、URL Rewrite、IP 限制、防火牆入站規則、寫死 machineKey 與舊版路徑相容性開關。",
+      "summaryEn": "Audits IIS sites, classic ASP.NET roles, Request Filtering (allowDoubleEscaping), URL Rewrite, IP restrictions, firewall rules, explicit machineKeys, and legacy path settings.",
+      "incidentZh": "多起 NemesIIS 入侵調查顯示攻擊者會竊取 web.config 中的 machineKey 以維持長期持久化存取；即使事後完成修補，若未更換金鑰仍可能遭二次入侵。",
+      "incidentEn": "Incident response investigations revealed attackers harvesting ASP.NET machineKeys during NemesIIS exploitation to maintain persistent access even after patching."
     },
     {
       "id": "05-logs-webshell",
       "name": "IIS / HTTPERR 日誌與疑似 Web Shell 檢查",
+      "nameEn": "IIS / HTTPERR Logs & WebShell File Triage",
       "file": "checks/05-Logs-And-WebShell.ps1",
       "enabled": true,
-      "cves": ["CVE-2026-142748", "CVE-2026-145705"]
+      "releasedAt": "2026-12-08",
+      "severity": "HIGH",
+      "kev": true,
+      "cves": ["CVE-2026-142748", "CVE-2026-145705"],
+      "summaryZh": "分析近期 IIS 存取紀錄（異常編碼 URI、404.x 攔截、HTTP 500）、HTTPERR 錯誤紀錄，並掃描站台目錄近期新增或修改之可執行網頁檔案。",
+      "summaryEn": "Analyzes recent IIS access logs (encoded URI evasion, 404.x blocks, HTTP 500), HTTPERR logs, and newly created/modified executable web files.",
+      "incidentZh": "NemesIIS 攻擊常伴隨雙重編碼逃逸路徑與通報特徵字串（如 IISEND / kem_），並在網站目錄落地 .aspx / .ashx 後門；HTTPERR 則可協助回溯 iis2bleed 探測紀錄。",
+      "incidentEn": "NemesIIS attacks typically involve encoded path traversal payloads and dropping .aspx/.ashx webshells, while HTTPERR logs capture anomalous HTTP.sys probes."
     },
     {
       "id": "06-process-ioc",
       "name": "w3wp 與動態編譯器子程序及入侵指標 (IOC) 檢查",
+      "nameEn": "w3wp / Compiler Child Processes & IOC Hunting",
       "file": "checks/06-Process-And-IOC.ps1",
       "enabled": true,
-      "cves": ["CVE-2026-142748"]
+      "releasedAt": "2026-12-09",
+      "severity": "CRITICAL",
+      "kev": true,
+      "cves": ["CVE-2026-142748"],
+      "summaryZh": "追蹤目前執行中與歷史事件（Security 4688 / Sysmon Event 1）中由 w3wp.exe、vbc.exe、csc.exe 衍生的異常子程序，並比對 kem_*.txt 落地檔與指令特徵。",
+      "summaryEn": "Hunts live and historical (Security 4688 / Sysmon Event 1) child processes spawned by w3wp.exe, vbc.exe, and csc.exe, plus known dropped IOC files and command patterns.",
+      "incidentZh": "威脅情資（CyCraft / Huntress / CISA）指出，NemesIIS 利用 ASP.NET 動態編譯鏈透過 w3wp.exe -> vbc.exe -> cmd/powershell 執行偵察指令並於 Windows\\Temp 產生 kem_*.txt。",
+      "incidentEn": "Threat intelligence (CyCraft, Huntress, CISA) observed NemesIIS abusing dynamic compilation chains (w3wp.exe -> vbc.exe -> cmd/powershell) and dropping kem_*.txt artifacts."
     },
     {
       "id": "07-cve-2026-105519",
       "name": "CVE-2026-105519 (IIS 12/10 緊急頻外更新) 檢查",
+      "nameEn": "CVE-2026-105519 (Dec 10 IIS Out-of-Band Update)",
       "file": "checks/07-CVE-2026-105519-IIS-OoB.ps1",
       "enabled": true,
-      "cves": ["CVE-2026-105519"]
+      "releasedAt": "2026-12-10",
+      "severity": "CRITICAL",
+      "kev": true,
+      "cves": ["CVE-2026-105519"],
+      "summaryZh": "核對各版本 Windows Server 是否已安裝 2026-12-10 緊急頻外更新（KB5143580 / KB5143584 / KB5143582 / KB5143581），並檢查站台是否使用受影響之 ASP.NET Forms 驗證。",
+      "summaryEn": "Verifies installation of the Dec 10, 2026 out-of-band IIS security updates (KB5143580/5143584/5143582/5143581) and inspects web.config for ASP.NET Forms authentication.",
+      "incidentZh": "微軟在調查 12 月 IIS 野外攻擊活動時發現此路徑等價存取繞過零日漏洞，於 12/10 緊急釋出頻外更新，CISA 同日列入 KEV 強制清單。僅裝 12/8 更新並不足以修補此洞！",
+      "incidentEn": "Discovered during active IIS exploitation investigations, Microsoft rushed an emergency out-of-band patch on Dec 10, 2026 and CISA added it to KEV immediately. Dec 8 patches alone do not fix it."
     },
     {
       "id": "08-exchange-entra",
       "name": "Exchange Server (CVE-2026-145693) 與 Entra Connect (CVE-2026-20961) 檢查",
+      "nameEn": "Exchange Server (CVE-2026-145693) & Entra Connect (CVE-2026-20961)",
       "file": "checks/08-Exchange-And-EntraConnect.ps1",
       "enabled": true,
-      "cves": ["CVE-2026-145693", "CVE-2026-20961"]
+      "releasedAt": "2026-12-08",
+      "severity": "HIGH",
+      "kev": true,
+      "cves": ["CVE-2026-145693", "CVE-2026-20961"],
+      "summaryZh": "自動偵測本機是否部署地端 Microsoft Exchange Server（OWA 零日漏洞）或 Microsoft Entra Connect（同步帳號提權至雲端管理員漏洞）。",
+      "summaryEn": "Detects on-premises Microsoft Exchange Server (active OWA spoofing/XSS zero-day) and Microsoft Entra Connect (sync account privilege escalation to cloud tenant admin).",
+      "incidentZh": "2026 年 12 月 Patch Tuesday 同步揭露 Exchange OWA 遭積極利用之零日漏洞（CVE-2026-145693）以及 Entra Connect 跨雲端提權漏洞（CVE-2026-20961）。",
+      "incidentEn": "Disclosed in Dec 2026 Patch Tuesday: CVE-2026-145693 is actively exploited against on-prem Exchange OWA, while CVE-2026-20961 allows escalation from on-prem sync to cloud tenant admin."
     },
     {
       "id": "09-win-baseline",
       "name": "Windows 伺服器高風險暴露面與安全基線檢查",
+      "nameEn": "Windows Server Exposure & Security Baseline",
       "file": "checks/09-Windows-Baseline-Hardening.ps1",
       "enabled": true,
-      "cves": []
+      "releasedAt": "常駐基線",
+      "severity": "BASELINE",
+      "kev": false,
+      "cves": [],
+      "summaryZh": "常駐檢查高風險老舊協定與暴露面：SMBv1 啟用狀態、RDP 3389 與 NLA 強制驗證、過時 SSL 3.0 / TLS 1.0 / 1.1 加密協定，以及本機 Administrators 群組成員盤點。",
+      "summaryEn": "Baseline audit of common high-risk Windows exposures: SMBv1 protocol, RDP (3389) & NLA enforcement, legacy SSL 3.0 / TLS 1.0 / 1.1 protocols, and local Administrators membership.",
+      "incidentZh": "SMBv1、未啟用 NLA 且對外全開的 RDP 3389 與隱藏本機管理員帳號，為企業勒索軟體初始入侵與內網橫向移動最常見的高危跳板。",
+      "incidentEn": "SMBv1, Internet-exposed RDP without NLA, and rogue local administrator accounts remain the top initial access and lateral movement vectors for enterprise ransomware."
     }
   ]
 }

@@ -214,9 +214,9 @@ function Export-SecurityReport {
         [datetime]$PatchDate,
         [datetime]$Since,
         [int]$LogDays,
-        [string]$ToolVersion = '2.3.1',
+        [string]$ToolVersion = '2.4.0',
         [string]$RunMode = '未知',
-        [string[]]$LoadedModules = @(),
+        [object[]]$LoadedModules = @(),
         [string]$DefaultLang = 'zh'
     )
 
@@ -305,10 +305,31 @@ body{font-family:"Microsoft JhengHei","Segoe UI",sans-serif;font-size:13.5px;mar
 .kpi .num{font-size:26px;font-weight:700;margin-top:4px;line-height:1.1}
 .kpi.crit .num{color:var(--red)}.kpi.warn .num{color:var(--amber)}.kpi.ok .num{color:var(--green)}
 .kpi .hint{font-size:11.5px;color:var(--muted);margin-top:3px}
-.mod-wrap{margin-top:12px;background:var(--card);border:1px solid var(--border);border-radius:10px;padding:8px 14px}
-.mod-wrap summary{cursor:pointer;font-size:12.5px;color:var(--muted);font-weight:600;user-select:none}
-.mod-badges{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
-.mod-badge{background:#eef2f7;color:#334155;border:1px solid #d5e0ec;padding:2px 9px;border-radius:999px;font-size:12px}
+.tabs{display:flex;gap:8px;margin-top:16px;border-bottom:2px solid var(--border);padding-bottom:0}
+.tab-btn{padding:10px 18px;border:1px solid transparent;border-bottom:none;border-radius:10px 10px 0 0;background:#e9eef5;color:#475569;cursor:pointer;font-family:inherit;font-size:13.5px;font-weight:700;transition:all .15s;margin-bottom:-2px}
+.tab-btn:hover{background:#dce5f0;color:#0f2942}
+.tab-btn.active{background:var(--card);color:var(--navy);border-color:var(--border);border-bottom:2px solid var(--card)}
+.tab-pane{display:none}
+.tab-pane.active{display:block}
+.advisory-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(420px,1fr));gap:14px;margin-top:16px}
+.adv-card{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:16px 18px;box-shadow:0 2px 6px rgba(0,0,0,.04);border-top:4px solid var(--navy2);display:flex;flex-direction:column;gap:8px}
+.adv-card.CRITICAL{border-top-color:var(--red)}
+.adv-card.HIGH{border-top-color:#ea580c}
+.adv-card.BASELINE{border-top-color:#0284c7}
+.adv-head{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap}
+.adv-title{margin:0;font-size:15px;font-weight:700;color:var(--navy)}
+.adv-tags{display:flex;flex-wrap:wrap;gap:5px;align-items:center}
+.adv-pill{display:inline-block;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:700;letter-spacing:.3px}
+.adv-pill.sev-CRITICAL{background:var(--red-bg);color:var(--red);border:1px solid var(--red-bd)}
+.adv-pill.sev-HIGH{background:#fff7ed;color:#c2410c;border:1px solid #fed7aa}
+.adv-pill.sev-BASELINE{background:#e0f2fe;color:#0369a1;border:1px solid #bae6fd}
+.adv-pill.kev{background:#dc2626;color:#fff}
+.adv-pill.date{background:#f1f5f9;color:#475569;border:1px solid #cbd5e1}
+.adv-pill.cve{background:#eef2ff;color:#3730a3;border:1px solid #c7d2fe;font-family:Consolas,monospace}
+.adv-sec{font-size:13px;color:#334155;line-height:1.6}
+.adv-sec b{color:#0f2942}
+.adv-incident{background:#f8fafc;border-left:3px solid #94a3b8;padding:8px 11px;border-radius:0 6px 6px 0;font-size:12.5px;color:#475569}
+.adv-card.CRITICAL .adv-incident{background:#fef2f2;border-left-color:#dc2626;color:#7f1d1d}
 .action-card{margin-top:14px;padding:14px 18px;border-radius:10px;border:1px solid var(--green-bd);border-left:5px solid var(--green);background:var(--green-bg);box-shadow:0 1px 3px rgba(0,0,0,.04)}
 .action-card.CRIT{border-color:var(--red-bd);border-left-color:var(--red);background:var(--red-bg)}
 .action-card.HIGH{border-color:#fed7aa;border-left-color:#ea580c;background:#fff7ed}
@@ -358,15 +379,74 @@ body.is-en .lang-en{display:block}
 body.is-en span.lang-en{display:inline}
 @media print{
   body{background:#fff;padding:0;font-size:11.5px}
-  .header-actions,.toolbar,.mod-wrap{display:none!important}
-  .header,.kpi,.action-card,.badge{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .header-actions,.toolbar,.tabs{display:none!important}
+  .tab-pane{display:block!important}
+  .header,.kpi,.action-card,.badge,.adv-card,.adv-pill{-webkit-print-color-adjust:exact;print-color-adjust:exact}
   .panel{box-shadow:none;border:1px solid #cbd5e1}
-  tr{page-break-inside:avoid}
+  tr,.adv-card{page-break-inside:avoid}
 }
 </style>
 '@
 
-    $modBadgesHtml = ($LoadedModules | ForEach-Object { "<span class='mod-badge tr-cell'>$([System.Net.WebUtility]::HtmlEncode($_))</span>" }) -join ''
+    # 建立「涵蓋漏洞與資安事件總覽（分頁 2）」雙語卡片 HTML
+    $sbAdv = New-Object System.Text.StringBuilder
+    foreach ($m in $LoadedModules) {
+        if ($m -is [string]) {
+            $mNameZh = [System.Net.WebUtility]::HtmlEncode($m)
+            $mNameEn = $mNameZh
+            $mSev    = 'BASELINE'
+            $mRelZh  = '常駐檢查'
+            $mRelEn  = 'Baseline'
+            $mKev    = $false
+            $mCves   = @()
+            $mSumZh  = '系統安全檢查模組。'
+            $mSumEn  = 'System security audit module.'
+            $mIncZh  = ''
+            $mIncEn  = ''
+        } else {
+            $mNameZh = [System.Net.WebUtility]::HtmlEncode([string]$m.name)
+            $mNameEn = if ($m.nameEn) { [System.Net.WebUtility]::HtmlEncode([string]$m.nameEn) } else { $mNameZh }
+            $mSev    = if ($m.severity) { [string]$m.severity } else { 'BASELINE' }
+            $mRelRaw = if ($m.releasedAt) { [string]$m.releasedAt } else { '常駐基線' }
+            $mRelZh  = [System.Net.WebUtility]::HtmlEncode($mRelRaw)
+            $mRelEn  = if ($mRelRaw -eq '常駐基線') { 'Baseline' } else { $mRelZh }
+            $mKev    = ($m.kev -eq $true)
+            $mCves   = if ($m.cves) { @($m.cves) } else { @() }
+            $mSumZh  = [System.Net.WebUtility]::HtmlEncode([string]$m.summaryZh)
+            $mSumEn  = [System.Net.WebUtility]::HtmlEncode([string]$m.summaryEn)
+            $mIncZh  = [System.Net.WebUtility]::HtmlEncode([string]$m.incidentZh)
+            $mIncEn  = [System.Net.WebUtility]::HtmlEncode([string]$m.incidentEn)
+        }
+        $cveTags = ($mCves | ForEach-Object { "<span class='adv-pill cve'>$([System.Net.WebUtility]::HtmlEncode([string]$_))</span>" }) -join ''
+        $kevTagZh = if ($mKev) { "<span class='adv-pill kev'>CISA KEV 積極利用中</span>" } else { '' }
+        $kevTagEn = if ($mKev) { "<span class='adv-pill kev'>CISA KEV Exploited</span>" } else { '' }
+        $incZhHtml = if ($mIncZh) { "<div class='adv-incident'><b>資安事件背景：</b>$mIncZh</div>" } else { '' }
+        $incEnHtml = if ($mIncEn) { "<div class='adv-incident'><b>Incident Context:</b> $mIncEn</div>" } else { '' }
+
+        [void]$sbAdv.AppendLine(@"
+      <div class="adv-card $mSev">
+        <div class="lang-zh">
+          <div class="adv-head">
+            <h3 class="adv-title">$mNameZh</h3>
+            <div class="adv-tags"><span class="adv-pill sev-$mSev">$mSev</span>$kevTagZh<span class="adv-pill date">發布：$mRelZh</span></div>
+          </div>
+          $(if ($cveTags) { "<div class='adv-tags' style='margin-top:6px'>$cveTags</div>" })
+          <div class="adv-sec" style="margin-top:8px"><b>主要問題與檢查範圍：</b>$mSumZh</div>
+          $incZhHtml
+        </div>
+        <div class="lang-en">
+          <div class="adv-head">
+            <h3 class="adv-title">$mNameEn</h3>
+            <div class="adv-tags"><span class="adv-pill sev-$mSev">$mSev</span>$kevTagEn<span class="adv-pill date">Released: $mRelEn</span></div>
+          </div>
+          $(if ($cveTags) { "<div class='adv-tags' style='margin-top:6px'>$cveTags</div>" })
+          <div class="adv-sec" style="margin-top:8px"><b>Core Issue &amp; Scope:</b> $mSumEn</div>
+          $incEnHtml
+        </div>
+      </div>
+"@)
+    }
+    $advisoryCardsHtml = $sbAdv.ToString()
 
     # 雙語行動建議卡片（切換語系時完整無縫切換）
     $actionCardsHtml = ($Summaries | ForEach-Object {
@@ -475,7 +555,7 @@ var I18N = {
     kpiWarn: 'WARN 警告複查', kpiWarnHint: '建議人工核對強化',
     kpiOk: 'OK 通過項目', kpiOkHint: '符合安全基準',
     kpiTotal: '掃描檢查總數', kpiTotalHint: '涵蓋 __HOSTCNT__ 台主機',
-    modSummary: '已載入 __MODCNT__ 個檢查模組（點擊展開清單）',
+    tabResults: '📊 掃描結果儀表板', tabAdvisories: '🛡️ 涵蓋漏洞與資安事件總覽 (__MODCNT__)',
     btnAll: '全部 (__TOTAL__)', btnFail: '僅看 FAIL (__FAIL__)', btnFw: 'FAIL + WARN (__FW__)', btnWarn: '僅看 WARN (__WARN__)', btnOk: '僅看 OK (__OK__)',
     btnSortOff: '依風險置頂排序', btnSortOn: '✓ 已依風險置頂',
     optAllHosts: '全部主機', optAllCats: '全部分類',
@@ -494,7 +574,7 @@ var I18N = {
     kpiWarn: 'Warnings (WARN)', kpiWarnHint: 'Manual review recommended',
     kpiOk: 'Passed (OK)', kpiOkHint: 'Meets security baseline',
     kpiTotal: 'Total Checks', kpiTotalHint: 'Across __HOSTCNT__ host(s)',
-    modSummary: 'Loaded __MODCNT__ check module(s) (click to expand)',
+    tabResults: '📊 Scan Results Dashboard', tabAdvisories: '🛡️ Covered CVEs & Advisories (__MODCNT__)',
     btnAll: 'All (__TOTAL__)', btnFail: 'FAIL Only (__FAIL__)', btnFw: 'FAIL + WARN (__FW__)', btnWarn: 'WARN Only (__WARN__)', btnOk: 'OK Only (__OK__)',
     btnSortOff: 'Sort by Risk', btnSortOn: '✓ Sorted by Risk',
     optAllHosts: 'All Hosts', optAllCats: 'All Categories',
@@ -663,6 +743,16 @@ function toggleLang(){
   applyLang(currentLang === 'zh' ? 'en' : 'zh');
 }
 
+function switchTab(tabId, btn){
+  var panes = document.querySelectorAll('.tab-pane');
+  for (var i = 0; i < panes.length; i++) panes[i].classList.remove('active');
+  var btns = document.querySelectorAll('.tab-btn');
+  for (var j = 0; j < btns.length; j++) btns[j].classList.remove('active');
+  var target = document.getElementById(tabId);
+  if (target) target.classList.add('active');
+  if (btn) btn.classList.add('active');
+}
+
 (function initDashboard(){
   var tbody = document.querySelector('#reportTable tbody');
   var rows = Array.prototype.slice.call(tbody.querySelectorAll('tr'));
@@ -815,11 +905,12 @@ $css
     <div class="kpi info"><div class="label" data-i18n="kpiTotal">掃描檢查總數</div><div class="num">$totalCnt</div><div class="hint" data-i18n="kpiTotalHint">涵蓋 $($hostNames.Count) 台主機</div></div>
   </div>
 
-  <details class="mod-wrap">
-    <summary data-i18n="modSummary">已載入 $($LoadedModules.Count) 個檢查模組（點擊展開清單）</summary>
-    <div class="mod-badges">$modBadgesHtml</div>
-  </details>
+  <div class="tabs">
+    <button type="button" class="tab-btn active" data-i18n="tabResults" onclick="switchTab('paneResults',this)">📊 掃描結果儀表板</button>
+    <button type="button" class="tab-btn" data-i18n="tabAdvisories" onclick="switchTab('paneAdvisories',this)">🛡️ 涵蓋漏洞與資安事件總覽 ($($LoadedModules.Count))</button>
+  </div>
 
+  <div id="paneResults" class="tab-pane active">
   $actionCardsHtml
 
   <div class="panel">
@@ -852,6 +943,13 @@ $($sbRows.ToString())
   </div>
 
   $guide
+  </div>
+
+  <div id="paneAdvisories" class="tab-pane">
+    <div class="advisory-grid">
+$advisoryCardsHtml
+    </div>
+  </div>
   <textarea id="summaryClipboard_zh" style="display:none">$clipTextEnc</textarea>
   <textarea id="summaryClipboard_en" style="display:none">$clipEnEnc</textarea>
 </div>
