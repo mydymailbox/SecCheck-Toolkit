@@ -1,8 +1,8 @@
 {
   "projectName": "SecCheck-Toolkit",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "updatedAt": "2026-12-12",
-  "description": "模組化資安漏洞與弱點唯讀檢查工具箱（支援 GitHub 線上即時執行與離線雙模式）",
+  "description": "跨平台模組化資安漏洞與弱點唯讀檢查工具箱（支援 Windows PowerShell 與 Linux Bash）",
   "defaults": {
     "patchDate": "2026-12-08",
     "since": "2026-12-01",
@@ -49,10 +49,31 @@
     },
     {
       "id": "06-process-ioc",
-      "name": "w3wp 子程序與入侵指標 (IOC) 檢查",
+      "name": "w3wp 與動態編譯器子程序及入侵指標 (IOC) 檢查",
       "file": "checks/06-Process-And-IOC.ps1",
       "enabled": true,
       "cves": ["CVE-2026-142748"]
+    },
+    {
+      "id": "07-cve-2026-105519",
+      "name": "CVE-2026-105519 (IIS 12/10 緊急頻外更新) 檢查",
+      "file": "checks/07-CVE-2026-105519-IIS-OoB.ps1",
+      "enabled": true,
+      "cves": ["CVE-2026-105519"]
+    },
+    {
+      "id": "08-exchange-entra",
+      "name": "Exchange Server (CVE-2026-145693) 與 Entra Connect (CVE-2026-20961) 檢查",
+      "file": "checks/08-Exchange-And-EntraConnect.ps1",
+      "enabled": true,
+      "cves": ["CVE-2026-145693", "CVE-2026-20961"]
+    },
+    {
+      "id": "09-win-baseline",
+      "name": "Windows 伺服器高風險暴露面與安全基線檢查",
+      "file": "checks/09-Windows-Baseline-Hardening.ps1",
+      "enabled": true,
+      "cves": []
     }
   ]
 }

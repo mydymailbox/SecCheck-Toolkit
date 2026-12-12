@@ -1,0 +1,6 @@
+# 確保 Linux Shell 腳本與清單維持 LF 換行，避免在 Linux 執行時發生 \r 錯誤
+*.sh text eol=lf
+linux/manifest.txt text eol=lf
+
+# 確保 Windows 批次檔維持 CRLF 換行
+*.bat text eol=crlf

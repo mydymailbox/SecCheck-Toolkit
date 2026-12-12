@@ -1,0 +1,6 @@
+# SecCheck-Toolkit Linux 模組清單（格式：模組檔案路徑|模組中文名稱）
+# 未來新增 Linux 漏洞檢查模組時，只需將 .sh 放進 linux/checks/ 並於下方登錄一行即可
+linux/checks/01-os-kernel-cve.sh|作業系統、核心版本與 Linux 重大 CVE (含 CVE-2026-52910) 檢查
+linux/checks/02-ssh-sudo-auth.sh|OpenSSH、sudo 與高權限帳號安全檢查
+linux/checks/03-web-and-services.sh|Web 服務、容器、對外監聽埠與防火牆檢查
+linux/checks/04-ioc-and-persistence.sh|持久化後門、可疑 SUID、WebShell 與異常程序 IOC 檢查

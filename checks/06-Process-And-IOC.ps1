@@ -48,7 +48,7 @@ if ($Shared.HasIIS) {
     }
     if ($live -eq 0) { & $AddR 'w3wp 子程序' '目前執行中' '無可疑子程序' 'OK' '' }
 
-    # 考量事件紀錄 XPath 區分大小寫，動態組合系統目錄常見大小寫變體
+    # 考量事件紀錄 XPath 區分大小寫，動態組合 w3wp 與動態編譯器（vbc/csc）路徑以偵測孫程序入侵鏈
     $wd = $env:windir
     $w3Paths = @(
         "$wd\System32\inetsrv\w3wp.exe",
@@ -56,9 +56,24 @@ if ($Shared.HasIIS) {
         "$($wd.ToLower())\system32\inetsrv\w3wp.exe",
         "$($wd.ToLower())\syswow64\inetsrv\w3wp.exe",
         "$($wd.ToUpper())\SYSTEM32\INETSRV\W3WP.EXE",
-        "$($wd.ToUpper())\SYSWOW64\INETSRV\W3WP.EXE"
+        "$($wd.ToUpper())\SYSWOW64\INETSRV\W3WP.EXE",
+        "$wd\Microsoft.NET\Framework64\v4.0.30319\vbc.exe",
+        "$wd\Microsoft.NET\Framework\v4.0.30319\vbc.exe",
+        "$wd\Microsoft.NET\Framework64\v4.0.30319\csc.exe",
+        "$wd\Microsoft.NET\Framework\v4.0.30319\csc.exe"
     ) | Select-Object -Unique
     $parents = ($w3Paths | ForEach-Object { "Data[@Name='ParentProcessName']='$_'" }) -join ' or '
+
+    # 同步檢查目前執行中由 vbc.exe / csc.exe 衍生的可疑子程序（NemesIIS 動態編譯入侵鏈）
+    $compilers = @($procs | Where-Object { $_.Name -in 'vbc.exe', 'csc.exe' })
+    foreach ($cp in $compilers) {
+        foreach ($cc in ($procs | Where-Object { $_.ParentProcessId -eq $cp.ProcessId })) {
+            $cls = Get-ProcessRiskLevel $cc.Name
+            if ($cls -ne 'BENIGN') {
+                & $AddR 'IOC' "編譯器衍生子程序 ($($cp.Name) PID $($cp.ProcessId))" "$($cc.Name) : $($cc.CommandLine)" 'FAIL' '符合 NemesIIS 動態編譯後衍生指令特徵，請立即調查隔離'
+            }
+        }
+    }
 
     if (-not $has4688) {
         & $AddR 'w3wp 子程序' 'Security 4688 歷史' '無 4688 事件' 'WARN' '未啟用「稽核程序建立」，無法回溯；查無紀錄不代表未遭入侵'
