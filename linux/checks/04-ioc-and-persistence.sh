@@ -12,8 +12,8 @@ if [[ -d /proc ]]; then
         [[ -L "$p/exe" ]] || continue
         exe_target="$(readlink "$p/exe" 2>/dev/null || true)"
         if printf '%s' "$exe_target" | grep -Eq '^(/tmp/|/var/tmp/|/dev/shm/|memfd:)|\(deleted\)$'; then
-            # 排除系統套件更新後殘留之良性系統執行檔路徑（相容 usrmerge 與舊版非 usrmerge 系統）
-            if ! printf '%s' "$exe_target" | grep -Eq '^(/usr)?/(bin|sbin|lib|lib64|libexec)/'; then
+            # 排除合法系統與商用代理程式更新後尚未重啟之良性殘留路徑，避免誤報木馬
+            if ! printf '%s' "$exe_target" | grep -Eq '^(/usr(/local)?|/opt|/snap|/var/lib)?/(bin|sbin|lib|lib64|libexec)/|^/(opt|snap)/'; then
                 pid="${p#/proc/}"
                 cmd=""
                 if [[ -r "$p/cmdline" ]]; then
@@ -31,13 +31,13 @@ else
     add_result "IOC" "異常路徑或無檔案執行程序" "未發現" "OK" ""
 fi
 
-# 2. 檢查暫存區與家目錄下異常 SUID 提權後門檔案（正常系統不應於此類目錄出現 SUID 檔案）
+# 2. 檢查暫存區與家目錄下異常 root 擁有之 SUID 提權後門檔案（非 root 擁有無法提權至 root）
 suid_dirs=(/tmp /var/tmp /dev/shm /home /var/www)
 suid_hits=""
 suid_cnt=0
 for sd in "${suid_dirs[@]}"; do
     [[ -d "$sd" ]] || continue
-    found_suid="$(find "$sd" -xdev -type f -perm -4000 2>/dev/null | head -n 10 || true)"
+    found_suid="$(find "$sd" -xdev -type f -user root -perm -4000 2>/dev/null | head -n 10 || true)"
     if [[ -n "$found_suid" ]]; then
         while IFS= read -r sf; do
             [[ -z "$sf" ]] && continue
@@ -50,12 +50,12 @@ for sd in "${suid_dirs[@]}"; do
 done
 
 if [[ "$suid_cnt" -gt 0 ]]; then
-    add_result "IOC" "高風險目錄可疑 SUID 檔案" "共 ${suid_cnt} 個（${suid_hits}）" "FAIL" "在暫存、家目錄或網頁目錄發現 SUID 檔案，極可能為提權後門，請立即核查"
+    add_result "IOC" "高風險目錄可疑 SUID 檔案 (root)" "共 ${suid_cnt} 個（${suid_hits}）" "FAIL" "在暫存、家目錄或網頁目錄發現 root 擁有的 SUID 檔案，極可能為提權後門，請立即核查"
 else
-    add_result "IOC" "高風險目錄可疑 SUID 檔案" "未發現" "OK" ""
+    add_result "IOC" "高風險目錄可疑 SUID 檔案 (root)" "未發現" "OK" ""
 fi
 
-# 3. 檢查 crontab 與定期排程目錄中包含遠端下載執行或反彈 Shell 之可疑排程（排除註解行）
+# 3. 檢查 crontab 與定期排程目錄中包含遠端下載執行或反彈 Shell 之可疑排程（排除註解行與合法解碼）
 cron_targets=()
 for ct in /etc/crontab /etc/cron.d /var/spool/cron /etc/cron.hourly /etc/cron.daily /etc/cron.weekly /etc/cron.monthly; do
     [[ -e "$ct" ]] && cron_targets+=("$ct")
@@ -63,7 +63,7 @@ done
 
 cron_hits=""
 if [[ "${#cron_targets[@]}" -gt 0 ]]; then
-    cron_hits="$(grep -RnsE '(curl|wget)[^|]*\|[[:space:]]*(sh|bash)|base64[[:space:]]+-d|/dev/tcp/' "${cron_targets[@]}" 2>/dev/null | grep -Ev '^[^:]+:[0-9]+:[[:space:]]*#' | head -n 10 || true)"
+    cron_hits="$(grep -RnsE '(curl|wget)[^|]*\|[[:space:]]*(sh|bash)|base64[[:space:]]+-d[^|]*\|[[:space:]]*(sh|bash)|/dev/tcp/' "${cron_targets[@]}" 2>/dev/null | grep -Ev '^[^:]+:[0-9]+:[[:space:]]*#' | head -n 10 || true)"
 fi
 
 if [[ -n "$cron_hits" ]]; then

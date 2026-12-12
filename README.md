@@ -1,6 +1,6 @@
 # SecCheck-Toolkit — 跨平台模組化資安漏洞唯讀檢查工具箱
 
-> **目前版本**：`v2.2.0` ｜ **最後更新**：`2026-12-12` ｜ **支援平台**：Windows / Linux
+> **目前版本**：`v2.3.0` ｜ **最後更新**：`2026-12-12` ｜ **支援平台**：Windows / Linux ｜ **語系**：繁體中文 / English 自由切換
 
 本專案是一套**純唯讀、不修改任何系統設定**的跨平台（**Windows + Linux**）資安漏洞與弱點檢查工具箱，採用**模組化架構**，方便持續擴充新 CVE 檢查規則，並同時支援「**GitHub 線上即時一鍵執行**」與「**離線環境執行**」兩種模式，皆會匯出 CSV 與互動式 HTML 報告。
 
@@ -21,7 +21,7 @@
   & ([scriptblock]::Create($s)) -OutputDir 'C:\Temp\SecCheck_Report' -RequiredKB KB5143584
   ```
 - **離線執行**：下載專案 ZIP 解壓後，對 `Run-SecCheck.bat` 按右鍵「以系統管理員身分執行」。
-- **常用進階參數**：`-ComputerName WEB01,WEB02`、`-ComputerListFile .\hosts.txt`、`-OutputDir <路徑>`、`-PatchDate <日期>`、`-Since <日期>`、`-LogDays <天數>`、`-RequiredKB KB1,KB2`、`-ForceOnline`、`-NoOpenReport`（停用自動開啟 HTML 報告）。
+- **常用進階參數**：`-ComputerName WEB01,WEB02`、`-ComputerListFile .\hosts.txt`、`-OutputDir <路徑>`、`-PatchDate <日期>`、`-Since <日期>`、`-LogDays <天數>`、`-RequiredKB KB1,KB2`、`-Lang zh|en`（預設報表語系）、`-ForceOnline`、`-NoOpenReport`（停用自動開啟 HTML 報告）。
 
 ### Linux 主機（Ubuntu / Debian / RHEL / CentOS / Rocky / Alma 等）
 
@@ -34,7 +34,7 @@ curl -fsSL https://raw.githubusercontent.com/mydymailbox/SecCheck-Toolkit/main/l
   curl -fsSL https://raw.githubusercontent.com/mydymailbox/SecCheck-Toolkit/main/linux/seccheck.sh | sudo bash -s -- --output /tmp/SecCheck_Report
   ```
 - **離線執行**：下載專案 ZIP 解壓後執行 `sudo bash ./linux/seccheck.sh`。
-- **常用進階參數**：`-o|--output <路徑>`、`--days <天數>`、`--repo <來源網址>`、`--force-online`、`--no-open`（停用自動開啟 HTML 報告）。
+- **常用進階參數**：`-o|--output <路徑>`、`--days <天數>`、`--lang zh|en`（預設報表語系）、`--repo <來源網址>`、`--force-online`、`--no-open`（停用自動開啟 HTML 報告）。
 
 ---
 
@@ -83,6 +83,16 @@ curl -fsSL https://raw.githubusercontent.com/mydymailbox/SecCheck-Toolkit/main/l
 ---
 
 ## 四、版本更新紀錄 (Changelog)
+
+### `v2.3.0`（2026-12-12）
+- **[新增雙語支援]** Windows 與 Linux HTML 報表右上角新增 **`🌐 English / 繁體中文`** 一鍵即時切換按鈕（含英文版一鍵複製摘要），並支援以 `-Lang en`（Windows）或 `--lang en`（Linux）指定預設語系。
+- **[防誤報全面強化 — Windows]**
+  - 更新檢查改採年月數值 `>=` 比對，支援後續較新月份之取代性更新與簡化安全更新標題，並排除 Defender 病毒碼更新誤觸「待重新開機 FAIL」。
+  - 跨模組聯動修補狀態：已安裝對應安全更新時，`.NET 3.5 / 4.x`、`ASP.NET 元件`、`URL Rewrite`、`ASP.NET Forms 驗證` 不再重複誤亮 `WARN`。
+  - 修正布林屬性字串 `'False'` 反轉誤判、SMBv1 已停用卻被角色覆寫回 `FAIL`、`vbc/csc` 未知子程序誤觸 `CRIT`、以及掃描行程自身 PID 自我誤報。
+- **[防誤報全面強化 — Linux]**
+  - 改以 `/etc/os-release` 的 `ID` 與 `VERSION_ID` 精準判定 EOL（修正 `Debian 11.9/12.10` 被正則誤傷）。
+  - 精準比對本機監聽位址欄位（杜絕合法內網 IPv6 誤判）、支援 `iptables -P INPUT DROP` 與 `nftables hook input`、排除 `/opt/` 與 `/snap/` 合法更新殘留、區分 `root` 擁有之 SUID 並精準比對 Crontab 管線執行。
 
 ### `v2.2.0`（2026-12-12）
 - **[新增]** 雙平台檢查完畢後自動以預設瀏覽器開啟 HTML 報告（Windows 支援 `-NoOpenReport`、Linux 支援 `--no-open` 停用）。

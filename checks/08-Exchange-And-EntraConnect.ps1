@@ -16,7 +16,7 @@ $exSvc       = Get-Service -Name 'MSExchangeIS', 'MSExchangeFrontEndTransport' -
 if ((Test-Path $exSetupPath) -or $exSvc) {
     $exProps = Get-ItemProperty $exSetupPath -ErrorAction SilentlyContinue
     $exVer   = if ($exProps) { "$($exProps.MsiProductMajor).$($exProps.MsiProductMinor).$($exProps.MsiBuildMajor).$($exProps.MsiBuildMinor)" } else { '版本未知' }
-    & $AddR 'CVE-2026-145693' '地端 Exchange Server' "已安裝 (版本 $exVer)" 'FAIL' '偵測到地端 Exchange Server！CVE-2026-145693 (OWA) 已遭積極利用，請立即套用微軟緊急緩解措施、檢查 OWA 日誌並關注官方修補'
+    & $AddR 'CVE-2026-145693' '地端 Exchange Server' "已安裝 (版本 $exVer)" 'WARN' '偵測到地端 Exchange Server！請人工核對是否已套用 CVE-2026-145693 (OWA) 緊急緩解措施或最新官方修補，並檢視 OWA 日誌'
 } else {
     & $AddR 'CVE-2026-145693' '地端 Exchange Server' '未安裝' 'OK' ''
 }

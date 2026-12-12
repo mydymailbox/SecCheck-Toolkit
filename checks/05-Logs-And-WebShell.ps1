@@ -107,15 +107,18 @@ foreach ($d in $logDirs) {
     }
 }
 
+$hasStartedSite = (@($sm.Sites | Where-Object { $_.State -eq 'Started' }).Count -gt 0)
 $logTotalNote = if ($total -eq 0) {
-    if ($latestLogTime) { "近 $LogDays 天無日誌，目錄內最新檔案時間為 $($latestLogTime.ToString('yyyy-MM-dd HH:mm'))，請確認日誌是否被搬移或停用" }
+    if (-not $hasStartedSite) { '本機所有 IIS 站台目前皆為停止狀態，無日誌屬正常' }
+    elseif ($latestLogTime) { "近 $LogDays 天無日誌，目錄內最新檔案時間為 $($latestLogTime.ToString('yyyy-MM-dd HH:mm'))，請確認日誌是否被搬移或停用" }
     else { '預設 IIS 日誌目錄中找不到任何 .log 檔，請確認是否已啟用日誌或改存其他路徑' }
 } else { '' }
 
-& $AddR 'Log' "IIS 請求總數 (近 $LogDays 天)" $total ($(if ($total -eq 0) { 'WARN' } else { 'INFO' })) $logTotalNote
+$logTotalSt = if ($total -eq 0 -and $hasStartedSite) { 'WARN' } else { 'INFO' }
+& $AddR 'Log' "IIS 請求總數 (近 $LogDays 天)" $total $logTotalSt $logTotalNote
 & $AddR 'Log' "HTTP 500 數量 (近 $LogDays 天)" $c500 ($(if ($c500 -gt 0) { 'INFO' } else { 'OK' })) '大量 500 可能為攻擊嘗試，請人工檢視'
 foreach ($k in $sub.Keys) {
-    & $AddR 'Log' "$k $($subDesc[$k])" $sub[$k] ($(if ($sub[$k] -gt 0) { 'WARN' } else { 'OK' })) 'Request Filtering 攔截紀錄'
+    & $AddR 'Log' "$k $($subDesc[$k])" $sub[$k] ($(if ($sub[$k] -gt 0) { 'INFO' } else { 'OK' })) 'Request Filtering 已攔截之紀錄（代表防禦規則正常生效，若數量突增請檢視來源 IP）'
 }
 if ($suspUriCount -gt 0) {
     & $AddR 'Log' "異常編碼 URI 筆數 (近 $LogDays 天)" "$suspUriCount 筆（範例：$($suspUriSamples -join ' ; ')）" 'WARN' '偵測到疑似編碼逃逸或通報關鍵字，請人工檢視原始紀錄檔'

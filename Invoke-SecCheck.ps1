@@ -26,6 +26,8 @@ param(
     [Nullable[int]]$LogDays = $null,
     [string[]]$RequiredKB = @(),
     [string]$RepoBaseUrl = 'https://raw.githubusercontent.com/mydymailbox/SecCheck-Toolkit/main',
+    [ValidateSet('zh', 'en')]
+    [string]$Lang = 'zh',
     [switch]$ForceOnline,
     [switch]$NoOpenReport
 )
@@ -67,7 +69,7 @@ function Get-AssetText {
         # 使用 WebClient 並明確指定 UTF-8 編碼，避免 PowerShell 5.1 下載中文時發生亂碼
         $wc = New-Object System.Net.WebClient
         $wc.Encoding = [System.Text.Encoding]::UTF8
-        $wc.Headers.Add('User-Agent', 'SecCheck-Toolkit/2.2.0')
+        $wc.Headers.Add('User-Agent', 'SecCheck-Toolkit/2.3.0')
         try {
             return $wc.DownloadString($url)
         } finally {
@@ -85,7 +87,7 @@ try {
     return
 }
 
-$toolVersion = if ($manifest.version) { $manifest.version } else { '2.2.0' }
+$toolVersion = if ($manifest.version) { $manifest.version } else { '2.3.0' }
 
 # 套用預設基準日期與紀錄天數（使用者若未手動指定參數則採用清單預設值）
 $effPatchDate = if ($null -ne $PatchDate) { [datetime]$PatchDate } else { [datetime]$manifest.defaults.patchDate }
@@ -242,7 +244,7 @@ if ([string]::IsNullOrWhiteSpace($OutputDir)) {
 
 # 8. 匯出 CSV 與 HTML 互動式報告
 $loadedNames = @($modulePayloads | ForEach-Object { $_.Name })
-$reportInfo  = Export-SecurityReport -Results $all -Summaries $summaries -OutputDir $OutputDir -PatchDate $effPatchDate -Since $effSince -LogDays $effLogDays -ToolVersion $toolVersion -RunMode $runMode -LoadedModules $loadedNames
+$reportInfo  = Export-SecurityReport -Results $all -Summaries $summaries -OutputDir $OutputDir -PatchDate $effPatchDate -Since $effSince -LogDays $effLogDays -ToolVersion $toolVersion -RunMode $runMode -LoadedModules $loadedNames -DefaultLang $Lang
 
 # 9. 檢查完成後自動以預設瀏覽器開啟 HTML 報告（排程或非互動環境自動略過）
 if (-not $NoOpenReport -and $reportInfo -and $reportInfo.HtmlPath -and (Test-Path -LiteralPath $reportInfo.HtmlPath)) {

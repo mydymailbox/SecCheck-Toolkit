@@ -70,13 +70,13 @@ if ($Shared.HasIIS) {
     } | Select-Object -Unique)
     $parents = ($w3Paths | ForEach-Object { "Data[@Name='ParentProcessName']='$_'" }) -join ' or '
 
-    # 同步檢查目前執行中由 vbc.exe / csc.exe 衍生的可疑子程序（NemesIIS 動態編譯入侵鏈）
+    # 同步檢查目前執行中由 vbc.exe / csc.exe 衍生的可疑子程序（依風險等級分類，避免未知良性程序誤觸 CRIT）
     $compilers = @($procs | Where-Object { $_.Name -in 'vbc.exe', 'csc.exe' })
     foreach ($cp in $compilers) {
         foreach ($cc in ($procs | Where-Object { $_.ParentProcessId -eq $cp.ProcessId })) {
             $cls = Get-ProcessRiskLevel $cc.Name
             if ($cls -ne 'BENIGN') {
-                & $AddR 'IOC' "編譯器衍生子程序 ($($cp.Name) PID $($cp.ProcessId))" "$($cc.Name) : $($cc.CommandLine)" 'FAIL' '符合 NemesIIS 動態編譯後衍生指令特徵，請立即調查隔離'
+                & $AddR 'IOC' "編譯器衍生子程序 ($($cp.Name) PID $($cp.ProcessId))" "$($cc.Name) : $($cc.CommandLine)" $cls '偵測到動態編譯器衍生子程序，請核對是否為 NemesIIS 入侵鏈或正常編譯作業'
             }
         }
     }
@@ -128,8 +128,8 @@ if ($kem.Count -gt 0) {
     & $AddR 'IOC' 'kem_*.txt 落地檔' 'C:\Windows\Temp 未發現' 'OK' ''
 }
 
-# 檢查目前執行中程序命令列
-$liveIoc = @($procs | Where-Object { $_.CommandLine -and $_.CommandLine -match $iocPattern })
+# 檢查目前執行中程序命令列（排除本檢查腳本自身行程 PID 避免自我誤報）
+$liveIoc = @($procs | Where-Object { $_.ProcessId -ne $PID -and $_.CommandLine -and $_.CommandLine -match $iocPattern })
 foreach ($p in $liveIoc) {
     & $AddR 'IOC' '執行中程序命令列' "$($p.Name) PID $($p.ProcessId): $($p.CommandLine)" 'FAIL' '符合通報指令特徵'
 }

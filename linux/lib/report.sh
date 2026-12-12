@@ -106,6 +106,7 @@ export_reports() {
     local run_mode="$2"
     local tool_ver="$3"
     local loaded_mods="$4"
+    local default_lang="${5:-zh}"
     local host stamp safe_host csv_path html_path
 
     mkdir -p "$out_dir"
@@ -136,16 +137,19 @@ export_reports() {
     card_cls="OK"
     score_cls="ok"
     score_lbl="良好"
+    score_lbl_en="Good"
     headline="系統安全狀態良好 — 維持定期更新與監控即可"
     if [[ "$SECCHECK_FAIL_COUNT" -gt 0 ]]; then
         card_cls="CRIT"
         score_cls="crit"
         score_lbl="高風險"
+        score_lbl_en="High Risk"
         headline="高風險：偵測到 ${SECCHECK_FAIL_COUNT} 項嚴重漏洞或安全異常，請立即處理！"
     elif [[ "$SECCHECK_WARN_COUNT" -gt 0 ]]; then
         card_cls="WARN"
         score_cls="warn"
         score_lbl="需複查"
+        score_lbl_en="Review Needed"
         headline="中度風險：偵測到 ${SECCHECK_WARN_COUNT} 項待複查或建議強化項目"
     fi
 
@@ -164,10 +168,12 @@ export_reports() {
         IFS="$old_ifs"
     fi
 
-    # 組合一鍵複製純文字摘要
-    local clip_text
+    # 組合繁體中文與英文兩份一鍵複製純文字摘要
+    local clip_text clip_text_en
     clip_text="$(printf '【SecCheck-Toolkit Linux 資安檢查摘要】(v%s)\n掃描時間：%s | 模式：%s\n主機名稱：%s\n整體統計：健康評分 %d 分（%s）｜FAIL %d / WARN %d / OK %d / 總計 %d 項\n綜合判定：%s' \
         "$tool_ver" "$now_str" "$run_mode" "$host" "$score" "$score_lbl" "$SECCHECK_FAIL_COUNT" "$SECCHECK_WARN_COUNT" "$SECCHECK_OK_COUNT" "$total_cnt" "$headline")"
+    clip_text_en="$(printf '[SecCheck-Toolkit Linux Security Audit Summary] (v%s)\nScan Time: %s | Mode: %s\nHost: %s\nSummary: Health Score %d/100 (%s) | FAIL %d / WARN %d / OK %d / Total %d' \
+        "$tool_ver" "$now_str" "$run_mode" "$host" "$score" "$score_lbl_en" "$SECCHECK_FAIL_COUNT" "$SECCHECK_WARN_COUNT" "$SECCHECK_OK_COUNT" "$total_cnt")"
 
     # 3. 寫入現代化儀表板互動式 HTML 報告（與 Windows 版維持一致風格與互動功能）
     cat > "$html_path" <<EOF
@@ -251,56 +257,57 @@ td.col-note{color:#475569;min-width:200px}
 <div class="container">
   <div class="header">
     <div>
-      <h1>SecCheck-Toolkit Linux 資安漏洞檢查報告 (v$(html_escape "$tool_ver"))</h1>
+      <h1 data-i18n="title">SecCheck-Toolkit Linux 資安漏洞檢查報告 (v$(html_escape "$tool_ver"))</h1>
       <div class="sub">
-        <span>產生時間：$(html_escape "$now_str")</span>
-        <span>主機名稱：$(html_escape "$host")</span>
-        <span>執行模式：$(html_escape "$run_mode")</span>
+        <span><span data-i18n="lblTime">產生時間：</span>$(html_escape "$now_str")</span>
+        <span><span data-i18n="lblHost">主機名稱：</span>$(html_escape "$host")</span>
+        <span><span data-i18n="lblMode">執行模式：</span>$(html_escape "$run_mode")</span>
       </div>
     </div>
     <div class="header-actions">
-      <button type="button" class="btn-top" onclick="copySummary(this)">複製回報摘要</button>
-      <button type="button" class="btn-top" onclick="window.print()">列印 / 匯出 PDF</button>
+      <button type="button" class="btn-top" data-i18n="btnLang" onclick="toggleLang()">🌐 English</button>
+      <button type="button" class="btn-top" data-i18n="btnCopy" onclick="copySummary(this)">複製回報摘要</button>
+      <button type="button" class="btn-top" data-i18n="btnPrint" onclick="window.print()">列印 / 匯出 PDF</button>
     </div>
   </div>
 
   <div class="kpi-grid">
-    <div class="kpi ${score_cls}"><div class="label">安全健康評分</div><div class="num">${score} <span style="font-size:14px;font-weight:600">/ 100</span></div><div class="hint">整體評估：${score_lbl}</div></div>
-    <div class="kpi crit"><div class="label">FAIL 嚴重異常</div><div class="num">${SECCHECK_FAIL_COUNT}</div><div class="hint">建議優先立即處置</div></div>
-    <div class="kpi warn"><div class="label">WARN 警告複查</div><div class="num">${SECCHECK_WARN_COUNT}</div><div class="hint">建議人工核對強化</div></div>
-    <div class="kpi ok"><div class="label">OK 通過項目</div><div class="num">${SECCHECK_OK_COUNT}</div><div class="hint">符合安全基準</div></div>
-    <div class="kpi info"><div class="label">掃描檢查總數</div><div class="num">${total_cnt}</div><div class="hint">涵蓋 ${mod_cnt} 個模組</div></div>
+    <div class="kpi ${score_cls}"><div class="label" data-i18n="kpiScore">安全健康評分</div><div class="num">${score} <span style="font-size:14px;font-weight:600">/ 100</span></div><div class="hint" data-i18n="kpiScoreHint">整體評估：${score_lbl}</div></div>
+    <div class="kpi crit"><div class="label" data-i18n="kpiFail">FAIL 嚴重異常</div><div class="num">${SECCHECK_FAIL_COUNT}</div><div class="hint" data-i18n="kpiFailHint">建議優先立即處置</div></div>
+    <div class="kpi warn"><div class="label" data-i18n="kpiWarn">WARN 警告複查</div><div class="num">${SECCHECK_WARN_COUNT}</div><div class="hint" data-i18n="kpiWarnHint">建議人工核對強化</div></div>
+    <div class="kpi ok"><div class="label" data-i18n="kpiOk">OK 通過項目</div><div class="num">${SECCHECK_OK_COUNT}</div><div class="hint" data-i18n="kpiOkHint">符合安全基準</div></div>
+    <div class="kpi info"><div class="label" data-i18n="kpiTotal">掃描檢查總數</div><div class="num">${total_cnt}</div><div class="hint" data-i18n="kpiTotalHint">涵蓋 ${mod_cnt} 個模組</div></div>
   </div>
 
   <details class="mod-wrap">
-    <summary>已載入 ${mod_cnt} 個檢查模組（點擊展開清單）</summary>
+    <summary data-i18n="modSummary">已載入 ${mod_cnt} 個檢查模組（點擊展開清單）</summary>
     <div class="mod-badges">${mod_badges}</div>
   </details>
 
   <div class="action-card ${card_cls}">
     <h3>$(html_escape "$host") — $(html_escape "$headline")</h3>
-    <p>請優先篩選「僅看 FAIL」檢視立即修補項目，特別留意 Linux Kernel 漏洞（如 CVE-2026-52910）、SSH 安全設定、高風險監聽埠與異常持久化後門。</p>
+    <p data-i18n="actionHint">請優先篩選「僅看 FAIL」檢視立即修補項目，特別留意 Linux Kernel 漏洞（如 CVE-2026-52910）、SSH 安全設定、高風險監聽埠與異常持久化後門。</p>
   </div>
 
   <div class="panel">
     <div class="toolbar">
       <div class="tool-group">
-        <button type="button" class="st-btn active" onclick="setStatusFilter('ALL',this)">全部 (${total_cnt})</button>
-        <button type="button" class="st-btn" onclick="setStatusFilter('FAIL',this)">僅看 FAIL (${SECCHECK_FAIL_COUNT})</button>
-        <button type="button" class="st-btn" onclick="setStatusFilter('FW',this)">FAIL + WARN (${fw_cnt})</button>
-        <button type="button" class="st-btn" onclick="setStatusFilter('WARN',this)">僅看 WARN (${SECCHECK_WARN_COUNT})</button>
-        <button type="button" class="st-btn" onclick="setStatusFilter('OK',this)">僅看 OK (${SECCHECK_OK_COUNT})</button>
-        <button type="button" onclick="toggleRiskSort(this)">依風險置頂排序</button>
+        <button type="button" class="st-btn active" data-i18n="btnAll" onclick="setStatusFilter('ALL',this)">全部 (${total_cnt})</button>
+        <button type="button" class="st-btn" data-i18n="btnFail" onclick="setStatusFilter('FAIL',this)">僅看 FAIL (${SECCHECK_FAIL_COUNT})</button>
+        <button type="button" class="st-btn" data-i18n="btnFw" onclick="setStatusFilter('FW',this)">FAIL + WARN (${fw_cnt})</button>
+        <button type="button" class="st-btn" data-i18n="btnWarn" onclick="setStatusFilter('WARN',this)">僅看 WARN (${SECCHECK_WARN_COUNT})</button>
+        <button type="button" class="st-btn" data-i18n="btnOk" onclick="setStatusFilter('OK',this)">僅看 OK (${SECCHECK_OK_COUNT})</button>
+        <button type="button" id="riskSortBtn" onclick="toggleRiskSort(this)">依風險置頂排序</button>
       </div>
       <div class="tool-group">
-        <select id="catFilter" onchange="applyFilters()"><option value="">全部分類</option></select>
-        <input type="search" id="searchInput" placeholder="搜尋關鍵字（CVE / SSH / SUID...）" oninput="applyFilters()">
+        <select id="catFilter" onchange="applyFilters()"><option value="" data-i18n="optAllCats">全部分類</option></select>
+        <input type="search" id="searchInput" data-i18n-ph="searchPh" placeholder="搜尋關鍵字（CVE / SSH / SUID...）" oninput="applyFilters()">
         <span class="count-tag" id="visibleCount"></span>
       </div>
     </div>
     <div class="table-wrap">
       <table id="reportTable">
-        <thead><tr><th>主機</th><th>分類</th><th>檢查項目</th><th>偵測結果</th><th>狀態</th><th>說明與處置建議</th></tr></thead>
+        <thead><tr><th data-i18n="thHost">主機</th><th data-i18n="thCat">分類</th><th data-i18n="thItem">檢查項目</th><th data-i18n="thVal">偵測結果</th><th data-i18n="thStatus">狀態</th><th data-i18n="thNote">說明與處置建議</th></tr></thead>
         <tbody>
 EOF
 
@@ -324,11 +331,69 @@ EOF
       </table>
     </div>
   </div>
-  <textarea id="summaryClipboard" style="display:none">$(html_escape "$clip_text")</textarea>
+  <textarea id="summaryClipboard_zh" style="display:none">$(html_escape "$clip_text")</textarea>
+  <textarea id="summaryClipboard_en" style="display:none">$(html_escape "$clip_text_en")</textarea>
 </div>
 <script>
 var currentStatus = 'ALL';
 var riskSorted = false;
+var currentLang = '${default_lang}';
+var I18N = {
+  zh: {
+    title: 'SecCheck-Toolkit Linux 資安漏洞檢查報告 (v$(html_escape "$tool_ver"))',
+    lblTime: '產生時間：', lblHost: '主機名稱：', lblMode: '執行模式：',
+    btnCopy: '複製回報摘要', btnCopied: '✓ 已複製摘要！', btnPrint: '列印 / 匯出 PDF', btnLang: '🌐 English',
+    kpiScore: '安全健康評分', kpiScoreHint: '整體評估：${score_lbl}',
+    kpiFail: 'FAIL 嚴重異常', kpiFailHint: '建議優先立即處置',
+    kpiWarn: 'WARN 警告複查', kpiWarnHint: '建議人工核對強化',
+    kpiOk: 'OK 通過項目', kpiOkHint: '符合安全基準',
+    kpiTotal: '掃描檢查總數', kpiTotalHint: '涵蓋 ${mod_cnt} 個模組',
+    modSummary: '已載入 ${mod_cnt} 個檢查模組（點擊展開清單）',
+    actionHint: '請優先篩選「僅看 FAIL」檢視立即修補項目，特別留意 Linux Kernel 漏洞（如 CVE-2026-52910）、SSH 安全設定、高風險監聽埠與異常持久化後門。',
+    btnAll: '全部 (${total_cnt})', btnFail: '僅看 FAIL (${SECCHECK_FAIL_COUNT})', btnFw: 'FAIL + WARN (${fw_cnt})', btnWarn: '僅看 WARN (${SECCHECK_WARN_COUNT})', btnOk: '僅看 OK (${SECCHECK_OK_COUNT})',
+    btnSortOff: '依風險置頂排序', btnSortOn: '✓ 已依風險置頂',
+    optAllCats: '全部分類', searchPh: '搜尋關鍵字（CVE / SSH / SUID...）',
+    thHost: '主機', thCat: '分類', thItem: '檢查項目', thVal: '偵測結果', thStatus: '狀態', thNote: '說明與處置建議',
+    visPrefix: '顯示 ', visSuffix: ' 筆'
+  },
+  en: {
+    title: 'SecCheck-Toolkit Linux Security Report (v$(html_escape "$tool_ver"))',
+    lblTime: 'Generated: ', lblHost: 'Host: ', lblMode: 'Mode: ',
+    btnCopy: 'Copy Summary', btnCopied: '✓ Summary Copied!', btnPrint: 'Print / Export PDF', btnLang: '🌐 繁體中文',
+    kpiScore: 'Security Health Score', kpiScoreHint: 'Status: ${score_lbl_en}',
+    kpiFail: 'Critical (FAIL)', kpiFailHint: 'Immediate remediation required',
+    kpiWarn: 'Warnings (WARN)', kpiWarnHint: 'Manual review recommended',
+    kpiOk: 'Passed (OK)', kpiOkHint: 'Meets security baseline',
+    kpiTotal: 'Total Checks', kpiTotalHint: 'Across ${mod_cnt} module(s)',
+    modSummary: 'Loaded ${mod_cnt} check module(s) (click to expand)',
+    actionHint: 'Filter by FAIL first to prioritize remediation, focusing on Linux Kernel CVEs (e.g. CVE-2026-52910), SSH hardening, exposed ports, and persistence IOCs.',
+    btnAll: 'All (${total_cnt})', btnFail: 'FAIL Only (${SECCHECK_FAIL_COUNT})', btnFw: 'FAIL + WARN (${fw_cnt})', btnWarn: 'WARN Only (${SECCHECK_WARN_COUNT})', btnOk: 'OK Only (${SECCHECK_OK_COUNT})',
+    btnSortOff: 'Sort by Risk', btnSortOn: '✓ Sorted by Risk',
+    optAllCats: 'All Categories', searchPh: 'Search keyword (CVE / SSH / SUID...)',
+    thHost: 'Host', thCat: 'Category', thItem: 'Check Item', thVal: 'Detected Value', thStatus: 'Status', thNote: 'Notes & Remediation',
+    visPrefix: 'Showing ', visSuffix: ' item(s)'
+  }
+};
+function applyLang(lang){
+  currentLang = (lang === 'en') ? 'en' : 'zh';
+  var d = I18N[currentLang];
+  document.documentElement.lang = (currentLang === 'en') ? 'en' : 'zh-Hant';
+  document.title = d.title;
+  var els = document.querySelectorAll('[data-i18n]');
+  for (var i = 0; i < els.length; i++){
+    var k = els[i].getAttribute('data-i18n');
+    if (d[k] !== undefined) els[i].textContent = d[k];
+  }
+  var phs = document.querySelectorAll('[data-i18n-ph]');
+  for (var j = 0; j < phs.length; j++){
+    var pk = phs[j].getAttribute('data-i18n-ph');
+    if (d[pk] !== undefined) phs[j].setAttribute('placeholder', d[pk]);
+  }
+  var sortBtn = document.getElementById('riskSortBtn');
+  if (sortBtn) sortBtn.textContent = riskSorted ? d.btnSortOn : d.btnSortOff;
+  applyFilters();
+}
+function toggleLang(){ applyLang(currentLang === 'zh' ? 'en' : 'zh'); }
 (function initDashboard(){
   var rows = document.querySelectorAll('#reportTable tbody tr');
   var cats = {};
@@ -341,7 +406,7 @@ var riskSorted = false;
     var opt = document.createElement('option'); opt.value = c; opt.textContent = c;
     catSel.appendChild(opt);
   });
-  applyFilters();
+  applyLang(currentLang);
 })();
 function setStatusFilter(mode, btn){
   currentStatus = mode;
@@ -366,12 +431,14 @@ function applyFilters(){
     r.style.display = show ? '' : 'none';
     if (show) shown++;
   }
-  document.getElementById('visibleCount').textContent = '顯示 ' + shown + ' / ' + rows.length + ' 筆';
+  var d = I18N[currentLang] || I18N.zh;
+  document.getElementById('visibleCount').textContent = d.visPrefix + shown + ' / ' + rows.length + d.visSuffix;
 }
 function toggleRiskSort(btn){
   var tbody = document.querySelector('#reportTable tbody');
   var rows = Array.prototype.slice.call(tbody.querySelectorAll('tr'));
   var rank = { FAIL: 0, WARN: 1, OK: 2, INFO: 3 };
+  var d = I18N[currentLang] || I18N.zh;
   riskSorted = !riskSorted;
   if (riskSorted) {
     rows.sort(function(a, b){
@@ -380,18 +447,20 @@ function toggleRiskSort(btn){
       if (ra !== rb) return ra - rb;
       return parseInt(a.getAttribute('data-idx'), 10) - parseInt(b.getAttribute('data-idx'), 10);
     });
-    btn.classList.add('active'); btn.textContent = '✓ 已依風險置頂';
+    btn.classList.add('active'); btn.textContent = d.btnSortOn;
   } else {
     rows.sort(function(a, b){ return parseInt(a.getAttribute('data-idx'), 10) - parseInt(b.getAttribute('data-idx'), 10); });
-    btn.classList.remove('active'); btn.textContent = '依風險置頂排序';
+    btn.classList.remove('active'); btn.textContent = d.btnSortOff;
   }
   rows.forEach(function(r){ tbody.appendChild(r); });
 }
 function copySummary(btn){
-  var txt = document.getElementById('summaryClipboard').value;
+  var elId = (currentLang === 'en') ? 'summaryClipboard_en' : 'summaryClipboard_zh';
+  var txt = document.getElementById(elId).value;
+  var d = I18N[currentLang] || I18N.zh;
   var done = function(){
-    btn.classList.add('copied'); var orig = btn.textContent; btn.textContent = '✓ 已複製摘要！';
-    setTimeout(function(){ btn.classList.remove('copied'); btn.textContent = orig; }, 2000);
+    btn.classList.add('copied'); btn.textContent = d.btnCopied;
+    setTimeout(function(){ btn.classList.remove('copied'); btn.textContent = (I18N[currentLang] || I18N.zh).btnCopy; }, 2000);
   };
   if (navigator.clipboard && navigator.clipboard.writeText) {
     navigator.clipboard.writeText(txt).then(done).catch(function(){ fallbackCopy(txt, done); });

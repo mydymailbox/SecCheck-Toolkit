@@ -12,13 +12,13 @@ if command -v sshd >/dev/null 2>&1 || command -v ssh >/dev/null 2>&1; then
     fi
     add_result "SSH" "OpenSSH 版本" "$ssh_ver" "INFO" "請確認已套用發行版最新安全修補（防範遠端記憶體與認證漏洞）"
 
-    # 讀取有效 sshd 設定（優先使用 sshd -T 以涵蓋 Include 子設定檔）
+    # 讀取有效 sshd 設定（優先使用 sshd -T -C 以避開 Match 區塊失敗）
     sshd_dump=""
     if command -v sshd >/dev/null 2>&1; then
-        sshd_dump="$(sshd -T 2>/dev/null || true)"
+        sshd_dump="$(sshd -T -C user=root,host=localhost,addr=127.0.0.1 2>/dev/null || sshd -T 2>/dev/null || true)"
     fi
     if [[ -z "$sshd_dump" && -r /etc/ssh/sshd_config ]]; then
-        sshd_dump="$(grep -Eiv '^[[:space:]]*(#|$)' /etc/ssh/sshd_config 2>/dev/null || true)"
+        sshd_dump="$(awk 'BEGIN{IGNORECASE=1} /^[[:space:]]*match[[:space:]]/{exit} !/^[[:space:]]*(#|$)/{print}' /etc/ssh/sshd_config 2>/dev/null || true)"
     fi
 
     if [[ -n "$sshd_dump" ]]; then
@@ -54,7 +54,8 @@ if command -v sudo >/dev/null 2>&1; then
     add_result "Auth" "sudo 版本" "$sudo_ver" "INFO" ""
 
     if [[ -r /etc/sudoers ]]; then
-        nopw_hits="$(grep -Rns 'NOPASSWD' /etc/sudoers /etc/sudoers.d 2>/dev/null | grep -Ev '^[[:space:]]*#|:[[:space:]]*#' | head -n 10 || true)"
+        # 排除 sudo 規範忽略的 README、含小數點或 ~ 結尾檔案，避免說明文字誤報
+        nopw_hits="$(grep -Rns --exclude='README' --exclude='*.*' --exclude='*~' 'NOPASSWD' /etc/sudoers /etc/sudoers.d 2>/dev/null | grep -Ev '^[[:space:]]*#|:[0-9]+:[[:space:]]*#' | head -n 10 || true)"
         if [[ -n "$nopw_hits" ]]; then
             cnt="$(printf '%s\n' "$nopw_hits" | wc -l | tr -d ' ')"
             sample="$(printf '%s\n' "$nopw_hits" | head -n 3 | paste -sd ';' -)"

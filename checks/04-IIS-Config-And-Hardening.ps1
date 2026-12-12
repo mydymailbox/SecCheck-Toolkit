@@ -40,7 +40,11 @@ if (Get-Command Get-WindowsFeature -ErrorAction SilentlyContinue) {
 
 foreach ($pair in @(@('Web-Asp-Net', 'ASP.NET 3.5'), @('Web-Asp-Net45', 'ASP.NET 4.x'))) {
     if ($feat[$pair[0]]) {
-        & $AddR 'ASP.NET 元件' $pair[1] '已安裝' 'WARN' '受影響元件。若確認不需要可移除 (先盤點 WebForms/MVC/Exchange/SharePoint 等相依)'
+        if ($Shared.NetPatched) {
+            & $AddR 'ASP.NET 元件' $pair[1] '已安裝' 'OK' '已安裝對應 .NET 安全更新；若確認站台不需傳統 ASP.NET 仍可移除以縮小暴露面'
+        } else {
+            & $AddR 'ASP.NET 元件' $pair[1] '已安裝' 'WARN' '受影響元件且尚未確認 .NET 安全更新。請儘速修補或確認不需要後移除'
+        }
     } else {
         & $AddR 'ASP.NET 元件' $pair[1] '未安裝' 'OK' ''
     }
@@ -91,8 +95,8 @@ function Test-RequestFiltering {
     try {
         $rf  = $Conf.GetSection('system.webServer/security/requestFiltering')
         $lim = $rf.GetChildElement('requestLimits')
-        $de  = $rf['allowDoubleEscaping']
-        $hb  = $rf['allowHighBitCharacters']
+        $de  = ($rf['allowDoubleEscaping'] -eq $true -or "$($rf['allowDoubleEscaping'])" -ieq 'true')
+        $hb  = ($rf['allowHighBitCharacters'] -eq $true -or "$($rf['allowHighBitCharacters'])" -ieq 'true')
         $mu  = $lim['maxUrl']
         $mq  = $lim['maxQueryString']
         $ds  = $rf.GetCollection('denyUrlSequences').Count
@@ -121,7 +125,8 @@ foreach ($s in $sm.Sites) {
     catch { & $AddR 'RequestFiltering' $label '讀取失敗' 'WARN' $_.Exception.Message }
 }
 
-# 6. URL Rewrite 模組與全域規則檢查
+# 6. URL Rewrite 模組與全域規則檢查（系統已完成修補時降為 INFO，避免對標準主機產生噪音）
+$fullyPatched = ($Shared.NetPatched -eq $true -and $Shared.CuPatched -eq $true)
 if (Test-Path "$env:windir\System32\inetsrv\rewrite.dll") {
     try {
         $gr = $cfg.GetSection('system.webServer/rewrite/globalRules').GetCollection()
@@ -129,13 +134,13 @@ if (Test-Path "$env:windir\System32\inetsrv\rewrite.dll") {
             $names = ($gr | ForEach-Object { $_['name'] }) -join ', '
             & $AddR 'URL Rewrite' 'globalRules' "$($gr.Count) 條：$names" 'OK' '請確認安全規則順序在最前且 stopProcessing'
         } else {
-            & $AddR 'URL Rewrite' 'globalRules' '0 條' 'WARN' '已安裝模組但無全域規則'
+            & $AddR 'URL Rewrite' 'globalRules' '0 條' ($(if ($fullyPatched) { 'INFO' } else { 'WARN' })) '已安裝模組但無全域規則'
         }
     } catch {
         & $AddR 'URL Rewrite' 'globalRules' '讀取失敗' 'WARN' $_.Exception.Message
     }
 } else {
-    & $AddR 'URL Rewrite' '模組' '未安裝' 'WARN' '無法在 ASP.NET 前以全域規則過濾請求'
+    & $AddR 'URL Rewrite' '模組' '未安裝' ($(if ($fullyPatched) { 'INFO' } else { 'WARN' })) '未安裝 URL Rewrite（若已完成正式修補或有前端 WAF 則屬正常）'
 }
 
 # 7. IP 存取限制檢查
@@ -145,7 +150,7 @@ if (-not $feat['Web-IP-Security']) {
     foreach ($s in $sm.Sites) {
         try {
             $ips = $sm.GetWebConfiguration($s.Name).GetSection('system.webServer/security/ipSecurity')
-            $au  = $ips['allowUnlisted']
+            $au  = ($ips['allowUnlisted'] -eq $true -or "$($ips['allowUnlisted'])" -ieq 'true')
             $c   = $ips.GetCollection().Count
             & $AddR 'IP Restriction' "[$($s.Name)]" "allowUnlisted=$au / 規則數=$c" ($(if ($au) { 'INFO' } else { 'OK' })) '公開站台為 True 屬正常；內部站台建議 False'
         } catch {
@@ -174,7 +179,7 @@ try {
             if ($lp -match 'Any' -and $prog -notin 'Any', 'System') { continue }
             $found = $true
             $ra = (($rule | Get-NetFirewallAddressFilter).RemoteAddress) -join ','
-            $st = if ($ra -match 'Any' -or $lp -match 'Any') { 'WARN' } else { 'OK' }
+            $st = if ($lp -match 'Any') { 'WARN' } elseif ($ra -match 'Any') { 'INFO' } else { 'OK' }
             $note = if ($lp -match 'Any') { '此規則對系統/任意程式開放所有連接埠 (Any)，請確認是否過度寬鬆並避免繞過 WAF' }
                     else { '若前端有 WAF/反向代理，應只允許其來源 IP，避免直連繞過' }
             & $AddR 'Firewall' $rule.DisplayName "Proto=$($pf.Protocol) / Port=$lp / Remote=$ra / Program=$prog / Profile=$($rule.Profile)" $st $note

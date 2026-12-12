@@ -39,14 +39,14 @@ elif command -v netstat >/dev/null 2>&1; then
 fi
 
 if [[ -n "$listen_raw" ]]; then
-    # 檢查常見不應對外全開的高危連接埠（Telnet 23、Docker 明文 2375、MySQL 3306、PostgreSQL 5432、Redis 6379、Memcached 11211、MongoDB 27017）
-    risky_ports="$(printf '%s\n' "$listen_raw" | grep -E '(0\.0\.0\.0|\*|\[::\]|::):(23|2375|3306|5432|6379|11211|27017)\b' || true)"
+    # 先精準擷取本機監聽位址欄位再比對高危埠，避免合法內網 IPv6 位址誤判為全介面開放
+    if [[ "$listen_tool" == "ss" ]]; then
+        risky_ports="$(printf '%s\n' "$listen_raw" | awk '$5 ~ /^(0\.0\.0\.0|\*|\[::\]|::):(23|2375|3306|5432|6379|11211|27017)$/{print $1, $5, $7}' | head -n 8 || true)"
+    else
+        risky_ports="$(printf '%s\n' "$listen_raw" | awk '$4 ~ /^(0\.0\.0\.0|\*|\[::\]|::):(23|2375|3306|5432|6379|11211|27017)$/{print $1, $4, $7}' | head -n 8 || true)"
+    fi
     if [[ -n "$risky_ports" ]]; then
-        if [[ "$listen_tool" == "ss" ]]; then
-            sample="$(printf '%s\n' "$risky_ports" | awk '{print $1, $5, $7}' | head -n 8 | paste -sd ';' -)"
-        else
-            sample="$(printf '%s\n' "$risky_ports" | awk '{print $1, $4, $7}' | head -n 8 | paste -sd ';' -)"
-        fi
+        sample="$(printf '%s\n' "$risky_ports" | paste -sd ';' -)"
         add_result "Network" "對外開放之高風險連接埠" "$sample" "FAIL" "偵測到資料庫、快取或明文管理埠綁定於所有介面 (0.0.0.0/::)，建議改綁 127.0.0.1 或以防火牆限制來源 IP"
     else
         add_result "Network" "對外開放之高風險連接埠" "未發現 23/2375/3306/5432/6379/11211/27017 對外全開" "OK" ""
@@ -71,11 +71,11 @@ elif command -v ufw >/dev/null 2>&1 && ufw status 2>/dev/null | grep -qi 'Status
 elif command -v firewall-cmd >/dev/null 2>&1 && firewall-cmd --state 2>/dev/null | grep -qi 'running'; then
     fw_status="firewalld 運作中"
     fw_state="OK"
-elif command -v nft >/dev/null 2>&1 && [[ "$(nft list ruleset 2>/dev/null | wc -l)" -gt 5 ]]; then
-    fw_status="nftables 已載入規則"
+elif command -v nft >/dev/null 2>&1 && nft list ruleset 2>/dev/null | grep -qi 'hook input'; then
+    fw_status="nftables 已載入入站規則"
     fw_state="OK"
     fw_note="若本機裝有 Docker，請確認 nftables 確實包含主機入站 (input) 限制規則"
-elif command -v iptables >/dev/null 2>&1 && [[ "$(iptables -S INPUT 2>/dev/null | wc -l)" -gt 1 ]]; then
+elif command -v iptables >/dev/null 2>&1 && (iptables -S INPUT 2>/dev/null | grep -Eq '^-P INPUT (DROP|REJECT)' || [[ "$(iptables -S INPUT 2>/dev/null | wc -l)" -gt 1 ]]); then
     fw_status="iptables INPUT 鏈已載入規則"
     fw_state="OK"
     fw_note="若本機裝有 Docker，請留意 Docker 會直接操作 FORWARD 鏈，建議確認暴露埠控管"

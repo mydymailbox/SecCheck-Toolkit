@@ -161,9 +161,10 @@ function Export-SecurityReport {
         [datetime]$PatchDate,
         [datetime]$Since,
         [int]$LogDays,
-        [string]$ToolVersion = '2.2.0',
+        [string]$ToolVersion = '2.3.0',
         [string]$RunMode = '未知',
-        [string[]]$LoadedModules = @()
+        [string[]]$LoadedModules = @(),
+        [string]$DefaultLang = 'zh'
     )
 
     if (-not (Test-Path $OutputDir)) {
@@ -197,9 +198,10 @@ function Export-SecurityReport {
     $fwCnt    = $failCnt + $warnCnt
     $score    = [math]::Max(0, [math]::Min(100, 100 - ($failCnt * 20) - ($warnCnt * 5)))
     $scoreCls = if ($failCnt -gt 0 -or $score -lt 60) { 'crit' } elseif ($warnCnt -gt 0 -or $score -lt 85) { 'warn' } else { 'ok' }
-    $scoreLbl = if ($failCnt -gt 0) { '高風險' } elseif ($warnCnt -gt 0) { '需複查' } else { '良好' }
+    $scoreLbl   = if ($failCnt -gt 0) { '高風險' } elseif ($warnCnt -gt 0) { '需複查' } else { '良好' }
+    $scoreLblEn = if ($failCnt -gt 0) { 'High Risk' } elseif ($warnCnt -gt 0) { 'Review Needed' } else { 'Good' }
 
-    # 組合純文字回報摘要（供一鍵複製貼上 Teams / LINE / Email / 工單）
+    # 組合繁體中文與英文兩份純文字回報摘要（依目前語系切換自動複製對應語言）
     $clipLines = New-Object System.Collections.Generic.List[string]
     $clipLines.Add("【SecCheck-Toolkit 資安檢查摘要】(v$ToolVersion)")
     $clipLines.Add("掃描時間：$nowStr | 模式：$RunMode")
@@ -214,6 +216,21 @@ function Export-SecurityReport {
         }
     }
     $clipTextEnc = [System.Net.WebUtility]::HtmlEncode(($clipLines -join "`n"))
+
+    $clipEnLines = New-Object System.Collections.Generic.List[string]
+    $clipEnLines.Add("[SecCheck-Toolkit Security Audit Summary] (v$ToolVersion)")
+    $clipEnLines.Add("Scan Time: $nowStr | Mode: $RunMode")
+    $clipEnLines.Add("Summary: Health Score $score/100 ($scoreLblEn) | FAIL $failCnt / WARN $warnCnt / OK $okCnt / Total $totalCnt")
+    foreach ($s in $Summaries) {
+        $clipEnLines.Add("")
+        $clipEnLines.Add("* Host: $($s.Computer) (Level: $($s.Level)) — $($s.Headline)")
+        $i = 1
+        foreach ($a in $s.Actions) {
+            $clipEnLines.Add("  $i. $a")
+            $i++
+        }
+    }
+    $clipEnEnc = [System.Net.WebUtility]::HtmlEncode(($clipEnLines -join "`n"))
 
     $css = @'
 <style>
@@ -331,7 +348,7 @@ details.guide-wrap summary{cursor:pointer;font-weight:700;color:var(--navy);padd
 
     $guide = @'
 <details class="guide-wrap">
-<summary>點擊展開：完整通用修補與緩解參考指引（含 CVE-2026-105519 / NemesIIS / iis2bleed / Exchange / Entra Connect）</summary>
+<summary data-i18n="guideSummary">點擊展開：完整通用修補與緩解參考指引（含 CVE-2026-105519 / NemesIIS / iis2bleed / Exchange / Entra Connect）</summary>
 <div class="guide">
 <h3>建議更新與處置指引（NemesIIS / iis2bleed / CVE-2026-105519 及 Windows 伺服器強化）</h3>
 
@@ -385,6 +402,70 @@ details.guide-wrap summary{cursor:pointer;font-weight:700;color:var(--navy);padd
 <script>
 var currentStatus = 'ALL';
 var riskSorted = false;
+var currentLang = '__DEFAULT_LANG__';
+
+var I18N = {
+  zh: {
+    title: 'SecCheck-Toolkit 資安漏洞檢查報告 (v__VER__)',
+    lblTime: '產生時間：', lblMode: '執行模式：', lblPatch: '更新基準日：', lblSince: '異動基準日：', lblDays: '紀錄天數：', daysUnit: ' 天',
+    btnCopy: '複製回報摘要', btnCopied: '✓ 已複製摘要！', btnPrint: '列印 / 匯出 PDF', btnLang: '🌐 English',
+    kpiScore: '安全健康評分', kpiScoreHint: '整體評估：__SCORE_ZH__',
+    kpiFail: 'FAIL 嚴重異常', kpiFailHint: '建議優先立即處置',
+    kpiWarn: 'WARN 警告複查', kpiWarnHint: '建議人工核對強化',
+    kpiOk: 'OK 通過項目', kpiOkHint: '符合安全基準',
+    kpiTotal: '掃描檢查總數', kpiTotalHint: '涵蓋 __HOSTCNT__ 台主機',
+    modSummary: '已載入 __MODCNT__ 個檢查模組（點擊展開清單）',
+    btnAll: '全部 (__TOTAL__)', btnFail: '僅看 FAIL (__FAIL__)', btnFw: 'FAIL + WARN (__FW__)', btnWarn: '僅看 WARN (__WARN__)', btnOk: '僅看 OK (__OK__)',
+    btnSortOff: '依風險置頂排序', btnSortOn: '✓ 已依風險置頂',
+    optAllHosts: '全部主機', optAllCats: '全部分類',
+    searchPh: '搜尋關鍵字（CVE / KB / IIS / RDP...）',
+    thHost: '主機', thCat: '分類', thItem: '檢查項目', thVal: '偵測結果', thStatus: '狀態', thNote: '說明與處置建議',
+    guideSummary: '點擊展開：完整通用修補與緩解參考指引（含 CVE-2026-105519 / NemesIIS / iis2bleed / Exchange / Entra Connect）',
+    visPrefix: '顯示 ', visSuffix: ' 筆'
+  },
+  en: {
+    title: 'SecCheck-Toolkit Security Vulnerability Report (v__VER__)',
+    lblTime: 'Generated: ', lblMode: 'Mode: ', lblPatch: 'Patch Baseline: ', lblSince: 'File Change Since: ', lblDays: 'Log Window: ', daysUnit: ' days',
+    btnCopy: 'Copy Summary', btnCopied: '✓ Summary Copied!', btnPrint: 'Print / Export PDF', btnLang: '🌐 繁體中文',
+    kpiScore: 'Security Health Score', kpiScoreHint: 'Status: __SCORE_EN__',
+    kpiFail: 'Critical (FAIL)', kpiFailHint: 'Immediate remediation required',
+    kpiWarn: 'Warnings (WARN)', kpiWarnHint: 'Manual review recommended',
+    kpiOk: 'Passed (OK)', kpiOkHint: 'Meets security baseline',
+    kpiTotal: 'Total Checks', kpiTotalHint: 'Across __HOSTCNT__ host(s)',
+    modSummary: 'Loaded __MODCNT__ check module(s) (click to expand)',
+    btnAll: 'All (__TOTAL__)', btnFail: 'FAIL Only (__FAIL__)', btnFw: 'FAIL + WARN (__FW__)', btnWarn: 'WARN Only (__WARN__)', btnOk: 'OK Only (__OK__)',
+    btnSortOff: 'Sort by Risk', btnSortOn: '✓ Sorted by Risk',
+    optAllHosts: 'All Hosts', optAllCats: 'All Categories',
+    searchPh: 'Search keyword (CVE / KB / IIS / RDP...)',
+    thHost: 'Host', thCat: 'Category', thItem: 'Check Item', thVal: 'Detected Value', thStatus: 'Status', thNote: 'Notes & Remediation',
+    guideSummary: 'Click to expand: Remediation & Mitigation Reference Guide (CVE-2026-105519 / NemesIIS / iis2bleed / Exchange / Entra Connect)',
+    visPrefix: 'Showing ', visSuffix: ' item(s)'
+  }
+};
+
+function applyLang(lang){
+  currentLang = (lang === 'en') ? 'en' : 'zh';
+  var d = I18N[currentLang];
+  document.documentElement.lang = (currentLang === 'en') ? 'en' : 'zh-Hant';
+  document.title = d.title;
+  var els = document.querySelectorAll('[data-i18n]');
+  for (var i = 0; i < els.length; i++){
+    var k = els[i].getAttribute('data-i18n');
+    if (d[k] !== undefined) els[i].textContent = d[k];
+  }
+  var phs = document.querySelectorAll('[data-i18n-ph]');
+  for (var j = 0; j < phs.length; j++){
+    var pk = phs[j].getAttribute('data-i18n-ph');
+    if (d[pk] !== undefined) phs[j].setAttribute('placeholder', d[pk]);
+  }
+  var sortBtn = document.getElementById('riskSortBtn');
+  if (sortBtn) sortBtn.textContent = riskSorted ? d.btnSortOn : d.btnSortOff;
+  applyFilters();
+}
+
+function toggleLang(){
+  applyLang(currentLang === 'zh' ? 'en' : 'zh');
+}
 
 (function initDashboard(){
   var tbody = document.querySelector('#reportTable tbody');
@@ -408,7 +489,7 @@ var riskSorted = false;
       hostSel.appendChild(opt);
     });
   }
-  applyFilters();
+  applyLang(currentLang);
 })();
 
 function setStatusFilter(mode, btn){
@@ -440,13 +521,15 @@ function applyFilters(){
     r.style.display = show ? '' : 'none';
     if (show) shown++;
   }
-  document.getElementById('visibleCount').textContent = '顯示 ' + shown + ' / ' + rows.length + ' 筆';
+  var d = I18N[currentLang] || I18N.zh;
+  document.getElementById('visibleCount').textContent = d.visPrefix + shown + ' / ' + rows.length + d.visSuffix;
 }
 
 function toggleRiskSort(btn){
   var tbody = document.querySelector('#reportTable tbody');
   var rows = Array.prototype.slice.call(tbody.querySelectorAll('tr'));
   var rank = { FAIL: 0, WARN: 1, OK: 2, INFO: 3 };
+  var d = I18N[currentLang] || I18N.zh;
   riskSorted = !riskSorted;
   if (riskSorted) {
     rows.sort(function(a, b){
@@ -456,24 +539,25 @@ function toggleRiskSort(btn){
       return parseInt(a.getAttribute('data-idx'), 10) - parseInt(b.getAttribute('data-idx'), 10);
     });
     btn.classList.add('active');
-    btn.textContent = '✓ 已依風險置頂';
+    btn.textContent = d.btnSortOn;
   } else {
     rows.sort(function(a, b){
       return parseInt(a.getAttribute('data-idx'), 10) - parseInt(b.getAttribute('data-idx'), 10);
     });
     btn.classList.remove('active');
-    btn.textContent = '依風險置頂排序';
+    btn.textContent = d.btnSortOff;
   }
   rows.forEach(function(r){ tbody.appendChild(r); });
 }
 
 function copySummary(btn){
-  var txt = document.getElementById('summaryClipboard').value;
+  var elId = (currentLang === 'en') ? 'summaryClipboard_en' : 'summaryClipboard_zh';
+  var txt = document.getElementById(elId).value;
+  var d = I18N[currentLang] || I18N.zh;
   var done = function(){
     btn.classList.add('copied');
-    var orig = btn.textContent;
-    btn.textContent = '✓ 已複製摘要！';
-    setTimeout(function(){ btn.classList.remove('copied'); btn.textContent = orig; }, 2000);
+    btn.textContent = d.btnCopied;
+    setTimeout(function(){ btn.classList.remove('copied'); btn.textContent = (I18N[currentLang] || I18N.zh).btnCopy; }, 2000);
   };
   if (navigator.clipboard && navigator.clipboard.writeText) {
     navigator.clipboard.writeText(txt).then(done).catch(function(){ fallbackCopy(txt, done); });
@@ -492,6 +576,8 @@ function fallbackCopy(txt, cb){
 }
 </script>
 '@
+    $safeLang = if ($DefaultLang -eq 'en') { 'en' } else { 'zh' }
+    $scriptJs = $scriptJs.Replace('__DEFAULT_LANG__', $safeLang).Replace('__VER__', $ToolVersion).Replace('__SCORE_ZH__', $scoreLbl).Replace('__SCORE_EN__', $scoreLblEn).Replace('__HOSTCNT__', [string]$hostNames.Count).Replace('__MODCNT__', [string]$LoadedModules.Count).Replace('__TOTAL__', [string]$totalCnt).Replace('__FAIL__', [string]$failCnt).Replace('__FW__', [string]$fwCnt).Replace('__WARN__', [string]$warnCnt).Replace('__OK__', [string]$okCnt)
 
     $encVer  = [System.Net.WebUtility]::HtmlEncode($ToolVersion)
     $encMode = [System.Net.WebUtility]::HtmlEncode($RunMode)
@@ -508,31 +594,32 @@ $css
 <div class="container">
   <div class="header">
     <div>
-      <h1>SecCheck-Toolkit 資安漏洞檢查報告 (v$encVer)</h1>
+      <h1 data-i18n="title">SecCheck-Toolkit 資安漏洞檢查報告 (v$encVer)</h1>
       <div class="sub">
-        <span>產生時間：$nowStr</span>
-        <span>執行模式：$encMode</span>
-        <span>更新基準日：$($PatchDate.ToString('yyyy-MM-dd'))</span>
-        <span>異動基準日：$($Since.ToString('yyyy-MM-dd'))</span>
-        <span>紀錄天數：$LogDays 天</span>
+        <span><span data-i18n="lblTime">產生時間：</span>$nowStr</span>
+        <span><span data-i18n="lblMode">執行模式：</span>$encMode</span>
+        <span><span data-i18n="lblPatch">更新基準日：</span>$($PatchDate.ToString('yyyy-MM-dd'))</span>
+        <span><span data-i18n="lblSince">異動基準日：</span>$($Since.ToString('yyyy-MM-dd'))</span>
+        <span><span data-i18n="lblDays">紀錄天數：</span>$LogDays<span data-i18n="daysUnit"> 天</span></span>
       </div>
     </div>
     <div class="header-actions">
-      <button type="button" class="btn-top" onclick="copySummary(this)">複製回報摘要</button>
-      <button type="button" class="btn-top" onclick="window.print()">列印 / 匯出 PDF</button>
+      <button type="button" class="btn-top" data-i18n="btnLang" onclick="toggleLang()">🌐 English</button>
+      <button type="button" class="btn-top" data-i18n="btnCopy" onclick="copySummary(this)">複製回報摘要</button>
+      <button type="button" class="btn-top" data-i18n="btnPrint" onclick="window.print()">列印 / 匯出 PDF</button>
     </div>
   </div>
 
   <div class="kpi-grid">
-    <div class="kpi $scoreCls"><div class="label">安全健康評分</div><div class="num">$score <span style="font-size:14px;font-weight:600">/ 100</span></div><div class="hint">整體評估：$scoreLbl</div></div>
-    <div class="kpi crit"><div class="label">FAIL 嚴重異常</div><div class="num">$failCnt</div><div class="hint">建議優先立即處置</div></div>
-    <div class="kpi warn"><div class="label">WARN 警告複查</div><div class="num">$warnCnt</div><div class="hint">建議人工核對強化</div></div>
-    <div class="kpi ok"><div class="label">OK 通過項目</div><div class="num">$okCnt</div><div class="hint">符合安全基準</div></div>
-    <div class="kpi info"><div class="label">掃描檢查總數</div><div class="num">$totalCnt</div><div class="hint">涵蓋 $($hostNames.Count) 台主機</div></div>
+    <div class="kpi $scoreCls"><div class="label" data-i18n="kpiScore">安全健康評分</div><div class="num">$score <span style="font-size:14px;font-weight:600">/ 100</span></div><div class="hint" data-i18n="kpiScoreHint">整體評估：$scoreLbl</div></div>
+    <div class="kpi crit"><div class="label" data-i18n="kpiFail">FAIL 嚴重異常</div><div class="num">$failCnt</div><div class="hint" data-i18n="kpiFailHint">建議優先立即處置</div></div>
+    <div class="kpi warn"><div class="label" data-i18n="kpiWarn">WARN 警告複查</div><div class="num">$warnCnt</div><div class="hint" data-i18n="kpiWarnHint">建議人工核對強化</div></div>
+    <div class="kpi ok"><div class="label" data-i18n="kpiOk">OK 通過項目</div><div class="num">$okCnt</div><div class="hint" data-i18n="kpiOkHint">符合安全基準</div></div>
+    <div class="kpi info"><div class="label" data-i18n="kpiTotal">掃描檢查總數</div><div class="num">$totalCnt</div><div class="hint" data-i18n="kpiTotalHint">涵蓋 $($hostNames.Count) 台主機</div></div>
   </div>
 
   <details class="mod-wrap">
-    <summary>已載入 $($LoadedModules.Count) 個檢查模組（點擊展開清單）</summary>
+    <summary data-i18n="modSummary">已載入 $($LoadedModules.Count) 個檢查模組（點擊展開清單）</summary>
     <div class="mod-badges">$modBadgesHtml</div>
   </details>
 
@@ -541,24 +628,24 @@ $css
   <div class="panel">
     <div class="toolbar">
       <div class="tool-group">
-        <button type="button" class="st-btn active" onclick="setStatusFilter('ALL',this)">全部 ($totalCnt)</button>
-        <button type="button" class="st-btn" onclick="setStatusFilter('FAIL',this)">僅看 FAIL ($failCnt)</button>
-        <button type="button" class="st-btn" onclick="setStatusFilter('FW',this)">FAIL + WARN ($fwCnt)</button>
-        <button type="button" class="st-btn" onclick="setStatusFilter('WARN',this)">僅看 WARN ($warnCnt)</button>
-        <button type="button" class="st-btn" onclick="setStatusFilter('OK',this)">僅看 OK ($okCnt)</button>
-        <button type="button" onclick="toggleRiskSort(this)">依風險置頂排序</button>
+        <button type="button" class="st-btn active" data-i18n="btnAll" onclick="setStatusFilter('ALL',this)">全部 ($totalCnt)</button>
+        <button type="button" class="st-btn" data-i18n="btnFail" onclick="setStatusFilter('FAIL',this)">僅看 FAIL ($failCnt)</button>
+        <button type="button" class="st-btn" data-i18n="btnFw" onclick="setStatusFilter('FW',this)">FAIL + WARN ($fwCnt)</button>
+        <button type="button" class="st-btn" data-i18n="btnWarn" onclick="setStatusFilter('WARN',this)">僅看 WARN ($warnCnt)</button>
+        <button type="button" class="st-btn" data-i18n="btnOk" onclick="setStatusFilter('OK',this)">僅看 OK ($okCnt)</button>
+        <button type="button" id="riskSortBtn" onclick="toggleRiskSort(this)">依風險置頂排序</button>
       </div>
       <div class="tool-group">
-        <select id="hostFilter" style="display:none" onchange="applyFilters()"><option value="">全部主機</option></select>
-        <select id="catFilter" onchange="applyFilters()"><option value="">全部分類</option></select>
-        <input type="search" id="searchInput" placeholder="搜尋關鍵字（CVE / KB / IIS / RDP...）" oninput="applyFilters()">
+        <select id="hostFilter" style="display:none" onchange="applyFilters()"><option value="" data-i18n="optAllHosts">全部主機</option></select>
+        <select id="catFilter" onchange="applyFilters()"><option value="" data-i18n="optAllCats">全部分類</option></select>
+        <input type="search" id="searchInput" data-i18n-ph="searchPh" placeholder="搜尋關鍵字（CVE / KB / IIS / RDP...）" oninput="applyFilters()">
         <span class="count-tag" id="visibleCount"></span>
       </div>
     </div>
     <div class="table-wrap">
       <table id="reportTable">
         <thead>
-          <tr><th>主機</th><th>分類</th><th>檢查項目</th><th>偵測結果</th><th>狀態</th><th>說明與處置建議</th></tr>
+          <tr><th data-i18n="thHost">主機</th><th data-i18n="thCat">分類</th><th data-i18n="thItem">檢查項目</th><th data-i18n="thVal">偵測結果</th><th data-i18n="thStatus">狀態</th><th data-i18n="thNote">說明與處置建議</th></tr>
         </thead>
         <tbody>
 $($sbRows.ToString())
@@ -568,7 +655,8 @@ $($sbRows.ToString())
   </div>
 
   $guide
-  <textarea id="summaryClipboard" style="display:none">$clipTextEnc</textarea>
+  <textarea id="summaryClipboard_zh" style="display:none">$clipTextEnc</textarea>
+  <textarea id="summaryClipboard_en" style="display:none">$clipEnEnc</textarea>
 </div>
 $scriptJs
 </body>

@@ -4,15 +4,25 @@
 #          CVE-2026-52910 (BPF reuseport 本機提權) 之 sysctl 緩解設定、
 #          以及系統待安裝之安全更新數量。
 
-# 1. 作業系統發行版資訊
+# 1. 作業系統發行版資訊（直接解析 ID 與 VERSION_ID 精準判斷 EOL，避免 Debian 11.9/12.10 被正則誤傷）
 os_pretty="未知 Linux"
+os_id=""
+os_ver_id=""
 if [[ -r /etc/os-release ]]; then
     os_pretty="$(grep -E '^PRETTY_NAME=' /etc/os-release | head -n1 | cut -d= -f2- | tr -d '"')"
+    os_id="$(grep -E '^ID=' /etc/os-release | head -n1 | cut -d= -f2- | tr -d '"' | tr '[:upper:]' '[:lower:]')"
+    os_ver_id="$(grep -E '^VERSION_ID=' /etc/os-release | head -n1 | cut -d= -f2- | tr -d '"')"
 fi
 add_result "OS" "作業系統發行版" "$os_pretty" "INFO" ""
 
-# 檢查是否為已知已終止支援 (EOL) 之舊版系統
-if printf '%s' "$os_pretty" | grep -Eqi 'CentOS Linux 7|CentOS Linux 8|Ubuntu 18\.04|Ubuntu 20\.04|Debian.*(9|10)\b'; then
+# 精準檢查是否為已知已終止支援 (EOL) 之舊版系統
+is_eol=0
+case "$os_id" in
+    centos) [[ "$os_ver_id" =~ ^(6|7|8)(\.|$) ]] && is_eol=1 ;;
+    ubuntu) [[ "$os_ver_id" =~ ^(16\.04|18\.04|20\.04)$ ]] && is_eol=1 ;;
+    debian) [[ "$os_ver_id" =~ ^(8|9|10)(\.|$) ]] && is_eol=1 ;;
+esac
+if [[ "$is_eol" -eq 1 ]]; then
     add_result "OS" "系統生命週期 (EOL)" "$os_pretty" "FAIL" "此發行版已終止官方安全支援，建議儘速升級或隔離"
 fi
 
@@ -50,11 +60,11 @@ else
     add_result "CVE-2026-52910" "BPF 緩解 (unprivileged_bpf_disabled)" "無法讀取" "INFO" "請確認核心 ($kver) 已更新至發行版最新安全修補版本"
 fi
 
-# 5. 非特權 User Namespace 狀態（多數核心本機提權漏洞常見前置條件）
+# 5. 非特權 User Namespace 狀態（多數容器與現代系統預設為 1，改以 INFO 提示）
 if [[ -r /proc/sys/kernel/unprivileged_userns_clone ]]; then
     uns="$(cat /proc/sys/kernel/unprivileged_userns_clone 2>/dev/null || true)"
     if [[ "$uns" == "1" ]]; then
-        add_result "Kernel" "unprivileged_userns_clone" "1 (啟用)" "WARN" "若本機不需無特權容器，建議關閉以縮小核心提權攻擊面"
+        add_result "Kernel" "unprivileged_userns_clone" "1 (啟用)" "INFO" "現代發行版與無特權容器預設為啟用；若伺服器確定不需容器可考慮關閉以縮小攻擊面"
     else
         add_result "Kernel" "unprivileged_userns_clone" "$uns" "OK" ""
     fi
