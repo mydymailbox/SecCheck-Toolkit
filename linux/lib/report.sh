@@ -192,86 +192,91 @@ export_reports() {
 <title>SecCheck-Toolkit Linux 資安漏洞檢查報告 (v$(html_escape "$tool_ver"))</title>
 <style>
 :root{
-  --bg:#f4f6f9;--card:#ffffff;--text:#1f2937;--muted:#64748b;--border:#e2e8f0;
-  --navy:#0f2942;--navy2:#1e40af;--red:#dc2626;--red-bg:#fef2f2;--red-bd:#fecaca;
-  --amber:#d97706;--amber-bg:#fffbeb;--amber-bd:#fde68a;
-  --green:#16a34a;--green-bg:#f0fdf4;--green-bd:#bbf7d0;
-  --info:#475569;--info-bg:#f1f5f9;--info-bd:#cbd5e1;
+  --bg:#fafafa;--surface:#ffffff;--surface-subtle:#f4f4f5;--ink:#09090b;--ink-2:#3f3f46;--muted:#71717a;
+  --border:#e4e4e7;--border-strong:#d4d4d8;
+  --red:#b91c1c;--red-dot:#dc2626;--red-bg:#fef2f2;--red-bd:#fecaca;
+  --amber:#b45309;--amber-dot:#d97706;--amber-bg:#fffbeb;--amber-bd:#fde68a;
+  --green:#15803d;--green-dot:#16a34a;--green-bg:#f0fdf4;--green-bd:#bbf7d0;
+  --info:#52525b;--info-dot:#a1a1aa;--info-bg:#f4f4f5;--info-bd:#e4e4e7;
+  --mono:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,"Liberation Mono",monospace;
 }
 *{box-sizing:border-box}
-body{font-family:"Microsoft JhengHei","Noto Sans TC","Segoe UI",sans-serif;font-size:13.5px;margin:0;padding:20px;background:var(--bg);color:var(--text);line-height:1.55}
-.container{max-width:1460px;margin:0 auto}
-.header{background:linear-gradient(135deg,#0f2942 0%,#1d4e89 100%);color:#fff;padding:20px 24px;border-radius:12px;box-shadow:0 4px 14px rgba(15,41,66,.15);display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:14px}
-.header h1{margin:0;font-size:21px;font-weight:700}
-.header .sub{margin-top:6px;font-size:12.5px;color:#cbd5e1;display:flex;flex-wrap:wrap;gap:14px}
+html{-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale}
+body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft JhengHei","Noto Sans TC",sans-serif;font-size:13.5px;margin:0;padding:28px 24px 48px;background:var(--bg);color:var(--ink);line-height:1.55}
+.container{max-width:1380px;margin:0 auto}
+.header{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-end;gap:16px;padding-bottom:20px;border-bottom:1px solid var(--border)}
+.brand-kicker{font-family:var(--mono);font-size:11.5px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin-bottom:4px}
+.header h1{margin:0;font-size:22px;font-weight:700;letter-spacing:-.02em;color:var(--ink);text-wrap:balance}
+.header .sub{margin-top:8px;font-size:12.5px;color:var(--muted);display:flex;flex-wrap:wrap;gap:6px 16px;font-variant-numeric:tabular-nums}
 .header-actions{display:flex;gap:8px;flex-wrap:wrap}
-.btn-top{border:1px solid rgba(255,255,255,.35);background:rgba(255,255,255,.12);color:#fff;padding:7px 14px;border-radius:7px;cursor:pointer;font-family:inherit;font-size:13px;font-weight:600;transition:all .15s}
-.btn-top:hover{background:rgba(255,255,255,.24)}
-.btn-top.copied{background:#16a34a;border-color:#16a34a}
-.kpi-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:12px;margin-top:16px}
-.kpi{background:var(--card);border:1px solid var(--border);border-radius:10px;padding:14px 18px;box-shadow:0 1px 3px rgba(0,0,0,.04);position:relative;overflow:hidden}
-.kpi::before{content:"";position:absolute;left:0;top:0;bottom:0;width:4px;background:var(--navy2)}
-.kpi.crit::before{background:var(--red)}.kpi.warn::before{background:var(--amber)}.kpi.ok::before{background:var(--green)}.kpi.info::before{background:var(--muted)}
-.kpi .label{font-size:12px;color:var(--muted);font-weight:600}
-.kpi .num{font-size:26px;font-weight:700;margin-top:4px;line-height:1.1}
+.btn-top{border:1px solid var(--border-strong);background:var(--surface);color:var(--ink-2);padding:7px 13px;border-radius:6px;cursor:pointer;font-family:inherit;font-size:12.5px;font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,.03);transition-property:background-color,border-color,color,transform;transition-duration:150ms;transition-timing-function:ease-out}
+.btn-top:hover{background:var(--surface-subtle);border-color:#a1a1aa;color:var(--ink)}
+.btn-top:active{transform:scale(.98)}
+.btn-top.copied{background:var(--ink);border-color:var(--ink);color:#fff}
+.kpi-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));margin-top:20px;background:var(--surface);border:1px solid var(--border);border-radius:8px;overflow:hidden;box-shadow:0 1px 2px rgba(0,0,0,.02)}
+.kpi{padding:16px 20px;border-right:1px solid var(--border)}
+.kpi:last-child{border-right:none}
+.kpi .label{font-size:12px;color:var(--muted);font-weight:500}
+.kpi .num{font-size:26px;font-weight:700;margin-top:4px;line-height:1.15;letter-spacing:-.02em;font-variant-numeric:tabular-nums;color:var(--ink)}
 .kpi.crit .num{color:var(--red)}.kpi.warn .num{color:var(--amber)}.kpi.ok .num{color:var(--green)}
-.kpi .hint{font-size:11.5px;color:var(--muted);margin-top:3px}
-.tabs{display:flex;gap:8px;margin-top:16px;border-bottom:2px solid var(--border);padding-bottom:0}
-.tab-btn{padding:10px 18px;border:1px solid transparent;border-bottom:none;border-radius:10px 10px 0 0;background:#e9eef5;color:#475569;cursor:pointer;font-family:inherit;font-size:13.5px;font-weight:700;transition:all .15s;margin-bottom:-2px}
-.tab-btn:hover{background:#dce5f0;color:#0f2942}
-.tab-btn.active{background:var(--card);color:var(--navy);border-color:var(--border);border-bottom:2px solid var(--card)}
+.kpi .hint{font-size:11.5px;color:var(--muted);margin-top:4px}
+@media(max-width:860px){.kpi-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.kpi{border-bottom:1px solid var(--border)}}
+.tabs{display:flex;gap:24px;margin-top:22px;border-bottom:1px solid var(--border)}
+.tab-btn{padding:10px 2px;border:none;border-bottom:2px solid transparent;background:transparent;color:var(--muted);cursor:pointer;font-family:inherit;font-size:13.5px;font-weight:600;margin-bottom:-1px;transition-property:color,border-color;transition-duration:150ms;transition-timing-function:ease-out}
+.tab-btn:hover{color:var(--ink)}
+.tab-btn.active{color:var(--ink);border-bottom-color:var(--ink)}
 .tab-pane{display:none}
 .tab-pane.active{display:block}
-.advisory-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(420px,1fr));gap:14px;margin-top:16px}
-.adv-card{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:16px 18px;box-shadow:0 2px 6px rgba(0,0,0,.04);border-top:4px solid var(--navy2);display:flex;flex-direction:column;gap:8px}
-.adv-card.CRITICAL{border-top-color:var(--red)}
-.adv-card.HIGH{border-top-color:#ea580c}
-.adv-card.BASELINE{border-top-color:#0284c7}
-.adv-head{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap}
-.adv-title{margin:0;font-size:15px;font-weight:700;color:var(--navy)}
-.adv-tags{display:flex;flex-wrap:wrap;gap:5px;align-items:center}
-.adv-pill{display:inline-block;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:700;letter-spacing:.3px}
-.adv-pill.sev-CRITICAL{background:var(--red-bg);color:var(--red);border:1px solid var(--red-bd)}
-.adv-pill.sev-HIGH{background:#fff7ed;color:#c2410c;border:1px solid #fed7aa}
-.adv-pill.sev-BASELINE{background:#e0f2fe;color:#0369a1;border:1px solid #bae6fd}
-.adv-pill.kev{background:#dc2626;color:#fff}
-.adv-pill.date{background:#f1f5f9;color:#475569;border:1px solid #cbd5e1}
-.adv-pill.cve{background:#eef2ff;color:#3730a3;border:1px solid #c7d2fe;font-family:Consolas,monospace}
-.adv-sec{font-size:13px;color:#334155;line-height:1.6}
-.adv-sec b{color:#0f2942}
-.adv-incident{background:#f8fafc;border-left:3px solid #94a3b8;padding:8px 11px;border-radius:0 6px 6px 0;font-size:12.5px;color:#475569}
-.adv-card.CRITICAL .adv-incident{background:#fef2f2;border-left-color:#dc2626;color:#7f1d1d}
-.action-card{margin-top:14px;padding:14px 18px;border-radius:10px;border:1px solid var(--green-bd);border-left:5px solid var(--green);background:var(--green-bg);box-shadow:0 1px 3px rgba(0,0,0,.04)}
-.action-card.CRIT{border-color:var(--red-bd);border-left-color:var(--red);background:var(--red-bg)}
-.action-card.WARN{border-color:var(--amber-bd);border-left-color:var(--amber);background:var(--amber-bg)}
-.action-card h3{margin:0 0 6px 0;font-size:15px;color:#111827}
-.action-card p{margin:4px 0 0 0}
-.panel{margin-top:16px;background:var(--card);border:1px solid var(--border);border-radius:12px;box-shadow:0 2px 8px rgba(0,0,0,.04);overflow:hidden}
-.toolbar{padding:12px 16px;border-bottom:1px solid var(--border);background:#f8fafc;display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between}
+.action-card{margin-top:18px;padding:14px 18px;border-radius:8px;border:1px solid var(--border);border-left:3px solid var(--green-dot);background:var(--surface)}
+.action-card.CRIT{border-color:var(--red-bd);border-left-color:var(--red-dot);background:#fffafa}
+.action-card.WARN{border-color:var(--amber-bd);border-left-color:var(--amber-dot);background:#fffdf7}
+.action-card h3{margin:0 0 6px 0;font-size:14px;font-weight:700;color:var(--ink);text-wrap:balance}
+.action-card p{margin:4px 0 0 0;color:var(--ink-2);text-wrap:pretty}
+.panel{margin-top:16px;background:var(--surface);border:1px solid var(--border);border-radius:8px;overflow:hidden;box-shadow:0 1px 2px rgba(0,0,0,.02)}
+.toolbar{padding:10px 14px;border-bottom:1px solid var(--border);background:var(--surface);display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between}
 .tool-group{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
-.toolbar button{padding:6px 11px;border:1px solid #cbd5e1;border-radius:6px;background:#fff;color:#334155;cursor:pointer;font-family:inherit;font-size:12.5px;font-weight:600;transition:all .12s}
-.toolbar button:hover{border-color:#94a3b8;background:#f1f5f9}
-.toolbar button.active{background:var(--navy);color:#fff;border-color:var(--navy)}
-.toolbar input[type="search"],.toolbar select{padding:6px 10px;border:1px solid #cbd5e1;border-radius:6px;font-family:inherit;font-size:12.5px;background:#fff;color:var(--text)}
-.toolbar input[type="search"]{min-width:210px}
-.count-tag{font-size:12px;color:var(--muted);font-weight:600;margin-left:4px}
+.toolbar button{padding:5px 10px;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--ink-2);cursor:pointer;font-family:inherit;font-size:12px;font-weight:600;font-variant-numeric:tabular-nums;transition-property:background-color,border-color,color,transform;transition-duration:140ms;transition-timing-function:ease-out}
+.toolbar button:hover{background:var(--surface-subtle);border-color:var(--border-strong);color:var(--ink)}
+.toolbar button:active{transform:scale(.98)}
+.toolbar button.active{background:var(--ink);color:#fff;border-color:var(--ink)}
+.toolbar input[type="search"],.toolbar select{padding:5px 10px;border:1px solid var(--border);border-radius:6px;font-family:inherit;font-size:12.5px;background:var(--surface);color:var(--ink);transition-property:border-color;transition-duration:140ms}
+.toolbar input[type="search"]:focus,.toolbar select:focus{outline:none;border-color:#71717a}
+.toolbar input[type="search"]{min-width:220px}
+.count-tag{font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums;margin-left:4px}
 .table-wrap{overflow-x:auto}
 table{border-collapse:collapse;width:100%;font-size:13px}
-thead th{background:#1e293b;color:#f8fafc;text-align:left;padding:9px 10px;position:sticky;top:0;z-index:2;font-weight:600;white-space:nowrap}
-tbody td{border-bottom:1px solid #edf2f7;padding:8px 10px;vertical-align:top;word-break:break-word}
-tbody tr:nth-child(even){background:#fafcff}
-tbody tr:hover{background:#eff6ff}
-td.col-host{white-space:nowrap;font-weight:600;color:#0f2942}
-td.col-cat{white-space:nowrap;color:#334155;font-weight:600}
-td.col-item{min-width:170px}
-td.col-val{max-width:460px}
-td.col-status{white-space:nowrap;text-align:center}
-td.col-note{color:#475569;min-width:200px}
-.badge{display:inline-block;padding:2px 10px;border-radius:999px;font-size:11.5px;font-weight:700;letter-spacing:.4px;border:1px solid transparent}
-.badge.FAIL{background:var(--red-bg);color:var(--red);border-color:var(--red-bd)}
-.badge.WARN{background:var(--amber-bg);color:#b45309;border-color:var(--amber-bd)}
-.badge.OK{background:var(--green-bg);color:var(--green);border-color:var(--green-bd)}
-.badge.INFO{background:var(--info-bg);color:var(--info);border-color:var(--info-bd)}
+thead th{background:var(--surface-subtle);color:var(--ink-2);text-align:left;padding:9px 12px;border-bottom:1px solid var(--border);position:sticky;top:0;z-index:2;font-size:12px;font-weight:600;letter-spacing:.01em;white-space:nowrap}
+tbody td{border-bottom:1px solid #f1f1f3;padding:9px 12px;vertical-align:top;word-break:break-word;font-variant-numeric:tabular-nums}
+tbody tr:last-child td{border-bottom:none}
+tbody tr:hover{background:#f9f9fb}
+td.col-host{white-space:nowrap;font-family:var(--mono);font-size:12px;font-weight:600;color:var(--ink)}
+td.col-cat{white-space:nowrap;color:var(--ink-2);font-weight:600;font-size:12.5px}
+td.col-item{min-width:170px;color:var(--ink)}
+td.col-val{max-width:460px;color:var(--ink-2)}
+td.col-status{white-space:nowrap;text-align:left}
+td.col-note{color:var(--muted);min-width:200px;text-wrap:pretty}
+.badge{display:inline-flex;align-items:center;gap:5px;padding:2px 8px;border-radius:5px;font-family:var(--mono);font-size:11px;font-weight:700;letter-spacing:.03em;border:1px solid transparent}
+.badge::before{content:"";width:6px;height:6px;border-radius:50%;flex-shrink:0}
+.badge.FAIL{background:var(--red-bg);color:var(--red);border-color:var(--red-bd)}.badge.FAIL::before{background:var(--red-dot)}
+.badge.WARN{background:var(--amber-bg);color:var(--amber);border-color:var(--amber-bd)}.badge.WARN::before{background:var(--amber-dot)}
+.badge.OK{background:var(--green-bg);color:var(--green);border-color:var(--green-bd)}.badge.OK::before{background:var(--green-dot)}
+.badge.INFO{background:var(--info-bg);color:var(--info);border-color:var(--info-bd)}.badge.INFO::before{background:var(--info-dot)}
+.advisory-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(440px,1fr));gap:14px;margin-top:18px}
+.adv-card{background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:18px 20px;display:flex;flex-direction:column;gap:8px;box-shadow:0 1px 2px rgba(0,0,0,.02)}
+.adv-head{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap}
+.adv-title{margin:0;font-size:14.5px;font-weight:700;color:var(--ink);letter-spacing:-.01em;text-wrap:balance}
+.adv-tags{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.adv-pill{display:inline-block;padding:2px 7px;border-radius:4px;font-family:var(--mono);font-size:11px;font-weight:600}
+.adv-pill.sev-CRITICAL{background:var(--red-bg);color:var(--red);border:1px solid var(--red-bd)}
+.adv-pill.sev-HIGH{background:#fff7ed;color:#c2410c;border:1px solid #fed7aa}
+.adv-pill.sev-BASELINE{background:var(--surface-subtle);color:var(--ink-2);border:1px solid var(--border)}
+.adv-pill.kev{background:var(--red);color:#fff}
+.adv-pill.date{background:var(--surface);color:var(--muted);border:1px solid var(--border)}
+.adv-pill.cve{background:var(--surface-subtle);color:var(--ink);border:1px solid var(--border-strong)}
+.adv-sec{font-size:13px;color:var(--ink-2);line-height:1.6;text-wrap:pretty}
+.adv-sec b{color:var(--ink);font-weight:600}
+.adv-incident{background:var(--bg);border-left:2px solid var(--border-strong);padding:8px 12px;border-radius:0 4px 4px 0;font-size:12.5px;color:var(--ink-2);text-wrap:pretty}
+.adv-card.CRITICAL .adv-incident{background:#fffafa;border-left-color:var(--red-dot);color:#7f1d1d}
 .lang-en{display:none}
 body.is-en .lang-zh{display:none}
 body.is-en .lang-en{display:block}
@@ -279,8 +284,8 @@ body.is-en .lang-en{display:block}
   body{background:#fff;padding:0;font-size:11.5px}
   .header-actions,.toolbar,.tabs{display:none!important}
   .tab-pane{display:block!important}
-  .header,.kpi,.action-card,.badge,.adv-card,.adv-pill{-webkit-print-color-adjust:exact;print-color-adjust:exact}
-  .panel{box-shadow:none;border:1px solid #cbd5e1}
+  .kpi,.action-card,.badge,.adv-card,.adv-pill{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .panel{box-shadow:none;border:1px solid #d4d4d8}
   tr,.adv-card{page-break-inside:avoid}
 }
 </style>
@@ -289,6 +294,7 @@ body.is-en .lang-en{display:block}
 <div class="container">
   <div class="header">
     <div>
+      <div class="brand-kicker">SECCHECK-TOOLKIT · LINUX SECURITY AUDIT · v$(html_escape "$tool_ver")</div>
       <h1 data-i18n="title">SecCheck-Toolkit Linux 資安漏洞檢查報告 (v$(html_escape "$tool_ver"))</h1>
       <div class="sub">
         <span><span data-i18n="lblTime">產生時間：</span>$(html_escape "$now_str")</span>
@@ -297,9 +303,9 @@ body.is-en .lang-en{display:block}
       </div>
     </div>
     <div class="header-actions">
-      <button type="button" class="btn-top" data-i18n="btnLang" onclick="toggleLang()">🌐 English</button>
+      <button type="button" class="btn-top" data-i18n="btnLang" onclick="toggleLang()">English</button>
       <button type="button" class="btn-top" data-i18n="btnCopy" onclick="copySummary(this)">複製回報摘要</button>
-      <button type="button" class="btn-top" data-i18n="btnPrint" onclick="window.print()">列印 / 匯出 PDF</button>
+      <button type="button" class="btn-top" data-i18n="btnPrint" onclick="window.print()">列印 / PDF</button>
     </div>
   </div>
 
@@ -312,8 +318,8 @@ body.is-en .lang-en{display:block}
   </div>
 
   <div class="tabs">
-    <button type="button" class="tab-btn active" data-i18n="tabResults" onclick="switchTab('paneResults',this)">📊 掃描結果儀表板</button>
-    <button type="button" class="tab-btn" data-i18n="tabAdvisories" onclick="switchTab('paneAdvisories',this)">🛡️ 涵蓋漏洞與資安事件總覽 (${mod_cnt})</button>
+    <button type="button" class="tab-btn active" data-i18n="tabResults" onclick="switchTab('paneResults',this)">掃描結果明細</button>
+    <button type="button" class="tab-btn" data-i18n="tabAdvisories" onclick="switchTab('paneAdvisories',this)">涵蓋漏洞與資安事件 (${mod_cnt})</button>
   </div>
 
   <div id="paneResults" class="tab-pane active">
@@ -437,15 +443,15 @@ var I18N = {
   zh: {
     title: 'SecCheck-Toolkit Linux 資安漏洞檢查報告 (v$(html_escape "$tool_ver"))',
     lblTime: '產生時間：', lblHost: '主機名稱：', lblMode: '執行模式：', modeText: '$(html_escape "$run_mode")',
-    btnCopy: '複製回報摘要', btnCopied: '✓ 已複製摘要！', btnPrint: '列印 / 匯出 PDF', btnLang: '🌐 English',
+    btnCopy: '複製回報摘要', btnCopied: '已複製摘要', btnPrint: '列印 / PDF', btnLang: 'English',
     kpiScore: '安全健康評分', kpiScoreHint: '整體評估：${score_lbl}',
     kpiFail: 'FAIL 嚴重異常', kpiFailHint: '建議優先立即處置',
     kpiWarn: 'WARN 警告複查', kpiWarnHint: '建議人工核對強化',
     kpiOk: 'OK 通過項目', kpiOkHint: '符合安全基準',
     kpiTotal: '掃描檢查總數', kpiTotalHint: '涵蓋 ${mod_cnt} 個模組',
-    tabResults: '📊 掃描結果儀表板', tabAdvisories: '🛡️ 涵蓋漏洞與資安事件總覽 (${mod_cnt})',
-    btnAll: '全部 (${total_cnt})', btnFail: '僅看 FAIL (${SECCHECK_FAIL_COUNT})', btnFw: 'FAIL + WARN (${fw_cnt})', btnWarn: '僅看 WARN (${SECCHECK_WARN_COUNT})', btnOk: '僅看 OK (${SECCHECK_OK_COUNT})',
-    btnSortOff: '依風險置頂排序', btnSortOn: '✓ 已依風險置頂',
+    tabResults: '掃描結果明細', tabAdvisories: '涵蓋漏洞與資安事件 (${mod_cnt})',
+    btnAll: '全部 (${total_cnt})', btnFail: 'FAIL (${SECCHECK_FAIL_COUNT})', btnFw: 'FAIL + WARN (${fw_cnt})', btnWarn: 'WARN (${SECCHECK_WARN_COUNT})', btnOk: 'OK (${SECCHECK_OK_COUNT})',
+    btnSortOff: '依風險置頂', btnSortOn: '已依風險置頂',
     optAllCats: '全部分類', searchPh: '搜尋關鍵字（CVE / SSH / SUID...）',
     thHost: '主機', thCat: '分類', thItem: '檢查項目', thVal: '偵測結果', thStatus: '狀態', thNote: '說明與處置建議',
     visPrefix: '顯示 ', visSuffix: ' 筆'
@@ -453,15 +459,15 @@ var I18N = {
   en: {
     title: 'SecCheck-Toolkit Linux Security Report (v$(html_escape "$tool_ver"))',
     lblTime: 'Generated: ', lblHost: 'Host: ', lblMode: 'Mode: ', modeText: '${run_mode_en}',
-    btnCopy: 'Copy Summary', btnCopied: '✓ Summary Copied!', btnPrint: 'Print / Export PDF', btnLang: '🌐 繁體中文',
+    btnCopy: 'Copy Summary', btnCopied: 'Copied', btnPrint: 'Print / PDF', btnLang: '繁體中文',
     kpiScore: 'Security Health Score', kpiScoreHint: 'Status: ${score_lbl_en}',
     kpiFail: 'Critical (FAIL)', kpiFailHint: 'Immediate remediation required',
     kpiWarn: 'Warnings (WARN)', kpiWarnHint: 'Manual review recommended',
     kpiOk: 'Passed (OK)', kpiOkHint: 'Meets security baseline',
     kpiTotal: 'Total Checks', kpiTotalHint: 'Across ${mod_cnt} module(s)',
-    tabResults: '📊 Scan Results Dashboard', tabAdvisories: '🛡️ Covered CVEs & Advisories (${mod_cnt})',
-    btnAll: 'All (${total_cnt})', btnFail: 'FAIL Only (${SECCHECK_FAIL_COUNT})', btnFw: 'FAIL + WARN (${fw_cnt})', btnWarn: 'WARN Only (${SECCHECK_WARN_COUNT})', btnOk: 'OK Only (${SECCHECK_OK_COUNT})',
-    btnSortOff: 'Sort by Risk', btnSortOn: '✓ Sorted by Risk',
+    tabResults: 'Scan Findings', tabAdvisories: 'Covered CVEs & Advisories (${mod_cnt})',
+    btnAll: 'All (${total_cnt})', btnFail: 'FAIL (${SECCHECK_FAIL_COUNT})', btnFw: 'FAIL + WARN (${fw_cnt})', btnWarn: 'WARN (${SECCHECK_WARN_COUNT})', btnOk: 'OK (${SECCHECK_OK_COUNT})',
+    btnSortOff: 'Sort by Risk', btnSortOn: 'Sorted by Risk',
     optAllCats: 'All Categories', searchPh: 'Search keyword (CVE / SSH / SUID...)',
     thHost: 'Host', thCat: 'Category', thItem: 'Check Item', thVal: 'Detected Value', thStatus: 'Status', thNote: 'Notes & Remediation',
     visPrefix: 'Showing ', visSuffix: ' item(s)'
