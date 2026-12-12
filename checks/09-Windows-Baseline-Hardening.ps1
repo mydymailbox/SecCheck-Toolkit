@@ -13,8 +13,10 @@ $AddR = $Context.AddResult
 $smb1Reg = (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Services\LanmanServer\Parameters' -Name 'SMB1' -ErrorAction SilentlyContinue).SMB1
 $smb1Feat = $null
 if (Get-Command Get-WindowsOptionalFeature -ErrorAction SilentlyContinue) {
-    $f = Get-WindowsOptionalFeature -Online -FeatureName 'SMB1Protocol' -ErrorAction SilentlyContinue
-    if ($f) { $smb1Feat = ($f.State -eq 'Enabled') }
+    try {
+        $f = Get-WindowsOptionalFeature -Online -FeatureName 'SMB1Protocol' -ErrorAction Stop
+        if ($f) { $smb1Feat = ($f.State -eq 'Enabled') }
+    } catch {}
 }
 if ($smb1Reg -eq 1 -or $smb1Feat -eq $true) {
     & $AddR 'Baseline' 'SMBv1 協定' '已啟用' 'FAIL' 'SMBv1 為勒索軟體橫向移動主要跳板，建議立即停用'
