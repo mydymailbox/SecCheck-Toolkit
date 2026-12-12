@@ -67,7 +67,7 @@ function Get-AssetText {
         # 使用 WebClient 並明確指定 UTF-8 編碼，避免 PowerShell 5.1 下載中文時發生亂碼
         $wc = New-Object System.Net.WebClient
         $wc.Encoding = [System.Text.Encoding]::UTF8
-        $wc.Headers.Add('User-Agent', 'SecCheck-Toolkit/2.1.0')
+        $wc.Headers.Add('User-Agent', 'SecCheck-Toolkit/2.2.0')
         try {
             return $wc.DownloadString($url)
         } finally {
@@ -85,7 +85,7 @@ try {
     return
 }
 
-$toolVersion = if ($manifest.version) { $manifest.version } else { '2.1.0' }
+$toolVersion = if ($manifest.version) { $manifest.version } else { '2.2.0' }
 
 # 套用預設基準日期與紀錄天數（使用者若未手動指定參數則採用清單預設值）
 $effPatchDate = if ($null -ne $PatchDate) { [datetime]$PatchDate } else { [datetime]$manifest.defaults.patchDate }

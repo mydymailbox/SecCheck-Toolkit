@@ -1,6 +1,6 @@
 {
   "projectName": "SecCheck-Toolkit",
-  "version": "2.1.0",
+  "version": "2.2.0",
   "updatedAt": "2026-12-12",
   "description": "跨平台模組化資安漏洞與弱點唯讀檢查工具箱（支援 Windows PowerShell 與 Linux Bash）",
   "defaults": {

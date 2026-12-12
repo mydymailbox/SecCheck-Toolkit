@@ -1,6 +1,6 @@
 ﻿<#
 函式庫名稱：資安檢查報告產生器
-功能說明：提供每台主機的綜合風險判定、主控台彩色輸出，以及 CSV 與互動式 HTML 報告匯出功能。
+功能說明：提供每台主機的綜合風險判定、主控台彩色輸出，以及 CSV 與互動式儀表板 HTML 報告匯出功能。
 #>
 
 function Get-HostSummary {
@@ -31,9 +31,9 @@ function Get-HostSummary {
 
     # 捕捉未來新增模組所產出的其他未分類高風險失敗與警告項目
     $knownFailCats = @('IOC', 'w3wp 子程序', 'OS', 'Patch', 'RequestFiltering', 'Remote')
-    $otherFail = @($Rows | Where-Object { $_.Status -eq 'FAIL' -and $_.Category -notin $knownFailCats })
+    $otherFail     = @($Rows | Where-Object { $_.Status -eq 'FAIL' -and $_.Category -notin $knownFailCats })
     $knownWarnCats = @('Patch', 'WebShell', 'machineKey', 'w3wp 子程序', 'Log', '.NET', 'ASP.NET 元件', 'URL Rewrite', 'Firewall', 'Hardening')
-    $otherWarn = @($Rows | Where-Object { $_.Status -eq 'WARN' -and $_.Category -notin $knownWarnCats })
+    $otherWarn     = @($Rows | Where-Object { $_.Status -eq 'WARN' -and $_.Category -notin $knownWarnCats })
 
     if ($remoteFail.Count -gt 0) {
         $level    = 'CRIT'
@@ -152,7 +152,7 @@ function Write-ConsoleReport {
 
 function Export-SecurityReport {
     <#
-    說明：將檢查結果匯出為 UTF-8 編碼的 CSV 與互動式 HTML 報告檔案。
+    說明：將檢查結果匯出為 UTF-8 編碼的 CSV 與現代化儀表板互動式 HTML 報告檔案。
     #>
     param(
         [object[]]$Results,
@@ -161,7 +161,7 @@ function Export-SecurityReport {
         [datetime]$PatchDate,
         [datetime]$Since,
         [int]$LogDays,
-        [string]$ToolVersion = '2.1.0',
+        [string]$ToolVersion = '2.2.0',
         [string]$RunMode = '未知',
         [string[]]$LoadedModules = @()
     )
@@ -171,6 +171,8 @@ function Export-SecurityReport {
     }
 
     $stamp = Get-Date -Format 'yyyyMMdd_HHmm'
+    $nowStr = Get-Date -Format 'yyyy-MM-dd HH:mm'
+
     # 依掃描到的主機名稱自動組合檔名前綴，方便資料夾內排序整理
     $hostNames = @($Results | Select-Object -ExpandProperty Computer -Unique | Where-Object { $_ })
     if ($hostNames.Count -eq 0) {
@@ -187,75 +189,155 @@ function Export-SecurityReport {
 
     $Results | Export-Csv -Path $csv -NoTypeInformation -Encoding UTF8
 
+    # 計算整體 KPI 數據與安全健康分數（0~100）
+    $totalCnt = $Results.Count
+    $failCnt  = @($Results | Where-Object Status -eq 'FAIL').Count
+    $warnCnt  = @($Results | Where-Object Status -eq 'WARN').Count
+    $okCnt    = @($Results | Where-Object Status -eq 'OK').Count
+    $fwCnt    = $failCnt + $warnCnt
+    $score    = [math]::Max(0, [math]::Min(100, 100 - ($failCnt * 20) - ($warnCnt * 5)))
+    $scoreCls = if ($failCnt -gt 0 -or $score -lt 60) { 'crit' } elseif ($warnCnt -gt 0 -or $score -lt 85) { 'warn' } else { 'ok' }
+    $scoreLbl = if ($failCnt -gt 0) { '高風險' } elseif ($warnCnt -gt 0) { '需複查' } else { '良好' }
+
+    # 組合純文字回報摘要（供一鍵複製貼上 Teams / LINE / Email / 工單）
+    $clipLines = New-Object System.Collections.Generic.List[string]
+    $clipLines.Add("【SecCheck-Toolkit 資安檢查摘要】(v$ToolVersion)")
+    $clipLines.Add("掃描時間：$nowStr | 模式：$RunMode")
+    $clipLines.Add("整體統計：健康評分 $score 分（$scoreLbl）｜FAIL $failCnt / WARN $warnCnt / OK $okCnt / 總計 $totalCnt 項")
+    foreach ($s in $Summaries) {
+        $clipLines.Add("")
+        $clipLines.Add("■ 主機：$($s.Computer) — $($s.Headline)")
+        $i = 1
+        foreach ($a in $s.Actions) {
+            $clipLines.Add("  $i. $a")
+            $i++
+        }
+    }
+    $clipTextEnc = [System.Net.WebUtility]::HtmlEncode(($clipLines -join "`n"))
+
     $css = @'
 <style>
-body{font-family:"Microsoft JhengHei",Segoe UI,sans-serif;font-size:13px;margin:20px;line-height:1.55;color:#222}
-table{border-collapse:collapse;width:100%}th,td{border:1px solid #ccc;padding:4px 6px;vertical-align:top}
-th{background:#333;color:#fff;position:sticky;top:0}
-td.FAIL{background:#f8d7da;color:#721c24;font-weight:bold}td.WARN{background:#fff3cd;color:#856404;font-weight:bold}
-td.OK{background:#d4edda;color:#155724}td.INFO{color:#666}
-.meta{color:#455a64;font-size:12.5px;margin-bottom:10px}
-.guide{margin-top:26px;padding:16px 20px;border:1px solid #cfd8dc;border-radius:6px;background:#f8fafc}
-.guide h3{margin:0 0 10px 0;color:#1b3a57;border-bottom:2px solid #1b3a57;padding-bottom:4px}
-.guide h4{margin:14px 0 6px 0;color:#2c3e50}
-.guide ul,.guide ol{margin:4px 0 8px 20px;padding:0}
-.guide li{margin-bottom:4px}
-.tag-red{display:inline-block;padding:1px 6px;border-radius:3px;background:#f8d7da;color:#721c24;font-weight:bold;font-size:12px}
-.tag-yel{display:inline-block;padding:1px 6px;border-radius:3px;background:#fff3cd;color:#856404;font-weight:bold;font-size:12px}
-.guide code{background:#eef2f5;padding:1px 4px;border-radius:3px;font-family:Consolas,monospace;font-size:12px}
-.toolbar{margin:10px 0 12px 0;display:flex;gap:8px;align-items:center}
-.toolbar button{padding:5px 12px;border:1px solid #888;border-radius:4px;background:#fff;cursor:pointer;font-family:inherit;font-size:13px}
-.toolbar button.active{background:#1b3a57;color:#fff;border-color:#1b3a57;font-weight:bold}
-.action-card{margin:12px 0;padding:12px 16px;border-radius:6px;border-left:6px solid #2e7d32;background:#f1f8f2}
-.action-card.CRIT{border-left-color:#c62828;background:#fdf2f2}
-.action-card.HIGH{border-left-color:#e65100;background:#fff8f0}
-.action-card.WARN{border-left-color:#f9a825;background:#fffdf0}
-.action-card h3{margin:0 0 6px 0;font-size:15px}
+:root{
+  --bg:#f4f6f9;--card:#ffffff;--text:#1f2937;--muted:#64748b;--border:#e2e8f0;
+  --navy:#0f2942;--navy2:#1e40af;--red:#dc2626;--red-bg:#fef2f2;--red-bd:#fecaca;
+  --amber:#d97706;--amber-bg:#fffbeb;--amber-bd:#fde68a;
+  --green:#16a34a;--green-bg:#f0fdf4;--green-bd:#bbf7d0;
+  --info:#475569;--info-bg:#f1f5f9;--info-bd:#cbd5e1;
+}
+*{box-sizing:border-box}
+body{font-family:"Microsoft JhengHei","Segoe UI",sans-serif;font-size:13.5px;margin:0;padding:20px;background:var(--bg);color:var(--text);line-height:1.55}
+.container{max-width:1460px;margin:0 auto}
+.header{background:linear-gradient(135deg,#0f2942 0%,#1d4e89 100%);color:#fff;padding:20px 24px;border-radius:12px;box-shadow:0 4px 14px rgba(15,41,66,.15);display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:14px}
+.header h1{margin:0;font-size:21px;font-weight:700;letter-spacing:.3px}
+.header .sub{margin-top:6px;font-size:12.5px;color:#cbd5e1;display:flex;flex-wrap:wrap;gap:14px}
+.header-actions{display:flex;gap:8px;flex-wrap:wrap}
+.btn-top{border:1px solid rgba(255,255,255,.35);background:rgba(255,255,255,.12);color:#fff;padding:7px 14px;border-radius:7px;cursor:pointer;font-family:inherit;font-size:13px;font-weight:600;transition:all .15s}
+.btn-top:hover{background:rgba(255,255,255,.24)}
+.btn-top.copied{background:#16a34a;border-color:#16a34a}
+.kpi-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:12px;margin-top:16px}
+.kpi{background:var(--card);border:1px solid var(--border);border-radius:10px;padding:14px 18px;box-shadow:0 1px 3px rgba(0,0,0,.04);position:relative;overflow:hidden}
+.kpi::before{content:"";position:absolute;left:0;top:0;bottom:0;width:4px;background:var(--navy2)}
+.kpi.crit::before{background:var(--red)}.kpi.warn::before{background:var(--amber)}.kpi.ok::before{background:var(--green)}.kpi.info::before{background:var(--muted)}
+.kpi .label{font-size:12px;color:var(--muted);font-weight:600}
+.kpi .num{font-size:26px;font-weight:700;margin-top:4px;line-height:1.1}
+.kpi.crit .num{color:var(--red)}.kpi.warn .num{color:var(--amber)}.kpi.ok .num{color:var(--green)}
+.kpi .hint{font-size:11.5px;color:var(--muted);margin-top:3px}
+.mod-wrap{margin-top:12px;background:var(--card);border:1px solid var(--border);border-radius:10px;padding:8px 14px}
+.mod-wrap summary{cursor:pointer;font-size:12.5px;color:var(--muted);font-weight:600;user-select:none}
+.mod-badges{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.mod-badge{background:#eef2f7;color:#334155;border:1px solid #d5e0ec;padding:2px 9px;border-radius:999px;font-size:12px}
+.action-card{margin-top:14px;padding:14px 18px;border-radius:10px;border:1px solid var(--green-bd);border-left:5px solid var(--green);background:var(--green-bg);box-shadow:0 1px 3px rgba(0,0,0,.04)}
+.action-card.CRIT{border-color:var(--red-bd);border-left-color:var(--red);background:var(--red-bg)}
+.action-card.HIGH{border-color:#fed7aa;border-left-color:#ea580c;background:#fff7ed}
+.action-card.WARN{border-color:var(--amber-bd);border-left-color:var(--amber);background:var(--amber-bg)}
+.action-card h3{margin:0 0 6px 0;font-size:15px;color:#111827}
 .action-card ol{margin:6px 0 0 20px;padding:0}
 .action-card li{margin-bottom:4px}
-details.guide-wrap{margin-top:24px}
-details.guide-wrap summary{cursor:pointer;font-weight:bold;color:#1b3a57;padding:8px 12px;background:#eef3f7;border:1px solid #cfd8dc;border-radius:6px}
+.panel{margin-top:16px;background:var(--card);border:1px solid var(--border);border-radius:12px;box-shadow:0 2px 8px rgba(0,0,0,.04);overflow:hidden}
+.toolbar{padding:12px 16px;border-bottom:1px solid var(--border);background:#f8fafc;display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between}
+.tool-group{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.toolbar button{padding:6px 11px;border:1px solid #cbd5e1;border-radius:6px;background:#fff;color:#334155;cursor:pointer;font-family:inherit;font-size:12.5px;font-weight:600;transition:all .12s}
+.toolbar button:hover{border-color:#94a3b8;background:#f1f5f9}
+.toolbar button.active{background:var(--navy);color:#fff;border-color:var(--navy)}
+.toolbar input[type="search"],.toolbar select{padding:6px 10px;border:1px solid #cbd5e1;border-radius:6px;font-family:inherit;font-size:12.5px;background:#fff;color:var(--text)}
+.toolbar input[type="search"]{min-width:210px}
+.count-tag{font-size:12px;color:var(--muted);font-weight:600;margin-left:4px}
+.table-wrap{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:13px}
+thead th{background:#1e293b;color:#f8fafc;text-align:left;padding:9px 10px;position:sticky;top:0;z-index:2;font-weight:600;white-space:nowrap}
+tbody td{border-bottom:1px solid #edf2f7;padding:8px 10px;vertical-align:top;word-break:break-word}
+tbody tr:nth-child(even){background:#fafcff}
+tbody tr:hover{background:#eff6ff}
+td.col-host{white-space:nowrap;font-weight:600;color:#0f2942}
+td.col-cat{white-space:nowrap;color:#334155;font-weight:600}
+td.col-item{min-width:170px}
+td.col-val{max-width:460px}
+td.col-status{white-space:nowrap;text-align:center}
+td.col-note{color:#475569;min-width:200px}
+.badge{display:inline-block;padding:2px 10px;border-radius:999px;font-size:11.5px;font-weight:700;letter-spacing:.4px;border:1px solid transparent}
+.badge.FAIL{background:var(--red-bg);color:var(--red);border-color:var(--red-bd)}
+.badge.WARN{background:var(--amber-bg);color:#b45309;border-color:var(--amber-bd)}
+.badge.OK{background:var(--green-bg);color:var(--green);border-color:var(--green-bd)}
+.badge.INFO{background:var(--info-bg);color:var(--info);border-color:var(--info-bd)}
+details.guide-wrap{margin-top:18px;background:var(--card);border:1px solid var(--border);border-radius:10px;overflow:hidden}
+details.guide-wrap summary{cursor:pointer;font-weight:700;color:var(--navy);padding:11px 16px;background:#eef3f9;user-select:none}
+.guide{padding:16px 20px}
+.guide h3{margin:0 0 10px 0;color:var(--navy);border-bottom:2px solid var(--navy);padding-bottom:4px}
+.guide h4{margin:14px 0 6px 0;color:#1e293b}
+.guide ul,.guide ol{margin:4px 0 8px 20px;padding:0}
+.guide li{margin-bottom:4px}
+.guide code{background:#eef2f5;padding:1px 5px;border-radius:4px;font-family:Consolas,monospace;font-size:12px}
+.tag-red{display:inline-block;padding:1px 6px;border-radius:4px;background:var(--red-bg);color:var(--red);font-weight:700;font-size:12px}
+.tag-yel{display:inline-block;padding:1px 6px;border-radius:4px;background:var(--amber-bg);color:#b45309;font-weight:700;font-size:12px}
+@media print{
+  body{background:#fff;padding:0;font-size:11.5px}
+  .header-actions,.toolbar,.mod-wrap{display:none!important}
+  .header,.kpi,.action-card,.badge{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .panel{box-shadow:none;border:1px solid #cbd5e1}
+  tr{page-break-inside:avoid}
+}
 </style>
 '@
 
-    $filterUi = @'
-<div class="toolbar">
-  <span>快速篩選：</span>
-  <button type="button" class="active" onclick="filterRows('ALL',this)">顯示全部</button>
-  <button type="button" onclick="filterRows('FAIL',this)">僅看 FAIL</button>
-  <button type="button" onclick="filterRows('FW',this)">僅看 FAIL + WARN</button>
-</div>
-<script>
-function filterRows(mode, btn){
-  var btns = document.querySelectorAll('.toolbar button');
-  for (var i = 0; i < btns.length; i++) btns[i].classList.remove('active');
-  if (btn) btn.classList.add('active');
-  var rows = document.querySelectorAll('table tr');
-  for (var r = 1; r < rows.length; r++){
-    var td = rows[r].cells[4];
-    if (!td) continue;
-    var st = td.textContent.trim();
-    var show = (mode === 'ALL') || (mode === 'FAIL' && st === 'FAIL') || (mode === 'FW' && (st === 'FAIL' || st === 'WARN'));
-    rows[r].style.display = show ? '' : 'none';
-  }
-}
-</script>
-'@
+    # 建立模組膠囊標籤 HTML
+    $modBadgesHtml = ($LoadedModules | ForEach-Object { "<span class='mod-badge'>$([System.Net.WebUtility]::HtmlEncode($_))</span>" }) -join ''
+
+    # 建立綜合行動建議卡片 HTML
+    $actionCardsHtml = ($Summaries | ForEach-Object {
+        $encHost = [System.Net.WebUtility]::HtmlEncode($_.Computer)
+        $encHead = [System.Net.WebUtility]::HtmlEncode($_.Headline)
+        $lis = ($_.Actions | ForEach-Object { "<li>$([System.Net.WebUtility]::HtmlEncode($_))</li>" }) -join ''
+        "<div class='action-card $($_.Level)'><h3>$encHost — $encHead</h3><ol>$lis</ol></div>"
+    }) -join ''
+
+    # 手動組裝結構化表格列（中文表頭、主機不折行、Status 膠囊標籤）
+    $sbRows = New-Object System.Text.StringBuilder
+    $rowIdx = 0
+    foreach ($r in $Results) {
+        $rowIdx++
+        $h = [System.Net.WebUtility]::HtmlEncode([string]$r.Computer)
+        $c = [System.Net.WebUtility]::HtmlEncode([string]$r.Category)
+        $i = [System.Net.WebUtility]::HtmlEncode([string]$r.Item)
+        $v = [System.Net.WebUtility]::HtmlEncode([string]$r.Value)
+        $s = [System.Net.WebUtility]::HtmlEncode([string]$r.Status)
+        $n = [System.Net.WebUtility]::HtmlEncode([string]$r.Note)
+        [void]$sbRows.AppendLine("<tr data-idx='$rowIdx' data-host='$h' data-cat='$c' data-status='$s'><td class='col-host'>$h</td><td class='col-cat'>$c</td><td class='col-item'>$i</td><td class='col-val'>$v</td><td class='col-status'><span class='badge $s'>$s</span></td><td class='col-note'>$n</td></tr>")
+    }
 
     $guide = @'
 <details class="guide-wrap">
-<summary>點擊展開：完整通用修補與緩解參考指引（含趨勢科技虛擬修補規則 ID）</summary>
+<summary>點擊展開：完整通用修補與緩解參考指引（含 CVE-2026-105519 / NemesIIS / iis2bleed / Exchange / Entra Connect）</summary>
 <div class="guide">
 <h3>建議更新與處置指引（NemesIIS / iis2bleed / CVE-2026-105519 及 Windows 伺服器強化）</h3>
 
-<h4>一、優先確認是否已遭入侵（對應 <span class="tag-red">FAIL</span>：IOC、w3wp 子程序、異常 WebShell）</h4>
+<h4>一、優先確認是否已遭入侵（對應 <span class="tag-red">FAIL</span>：IOC、w3wp / vbc 子程序、異常 WebShell）</h4>
 <ol>
   <li><b>切勿直接重開機或刪除檔案</b>，避免清除記憶體與暫存區跡證。</li>
   <li>立即將受影響主機<b>斷網隔離</b>（或封鎖對外 80/443 連線）。</li>
   <li>保全 IIS 存取日誌（<code>C:\inetpub\logs\LogFiles</code>）、<code>C:\Windows\Temp\kem_*.txt</code>、Windows Security 事件紀錄與記憶體傾印，交由資安人員調查後再行復原。</li>
 </ol>
 
-<h4>二、正式修補與更新步驟（對應 <span class="tag-red">FAIL</span> / <span class="tag-yel">WARN</span>：Patch、OS）</h4>
+<h4>二、正式修補與更新步驟（對應 <span class="tag-red">FAIL</span> / <span class="tag-yel">WARN</span>：Patch、CVE、OS）</h4>
 <ol>
   <li><b>風險排序</b>：對外暴露且啟用 IIS + 傳統 ASP.NET 的主機最優先，內部網站次之。</li>
   <li><b>安裝對應月份官方安全更新</b>（請依各主機作業系統與 .NET 版本對應 MSRC 清單，<b>切勿將單一 KB 套用於所有主機</b>）：
@@ -294,24 +376,199 @@ function filterRows(mode, btn){
 </details>
 '@
 
-    $actionCardsHtml = ($Summaries | ForEach-Object {
-        $encHost = [System.Net.WebUtility]::HtmlEncode($_.Computer)
-        $encHead = [System.Net.WebUtility]::HtmlEncode($_.Headline)
-        $lis = ($_.Actions | ForEach-Object { "<li>$([System.Net.WebUtility]::HtmlEncode($_))</li>" }) -join ''
-        "<div class='action-card $($_.Level)'><h3>$encHost — $encHead</h3><ol>$lis</ol></div>"
-    }) -join ''
+    $scriptJs = @'
+<script>
+var currentStatus = 'ALL';
+var riskSorted = false;
 
-    $body = $Results | ConvertTo-Html -Fragment
-    $body = $body -replace '<td>(FAIL|WARN|OK|INFO)</td>', '<td class="$1">$1</td>'
-    $sum = ($Results | Group-Object Computer | ForEach-Object {
-        "<li><b>$([System.Net.WebUtility]::HtmlEncode($_.Name))</b>：FAIL $(@($_.Group | Where-Object Status -eq 'FAIL').Count) / WARN $(@($_.Group | Where-Object Status -eq 'WARN').Count)</li>"
-    }) -join ''
+(function initDashboard(){
+  var tbody = document.querySelector('#reportTable tbody');
+  var rows = Array.prototype.slice.call(tbody.querySelectorAll('tr'));
+  var cats = {}, hosts = {};
+  rows.forEach(function(r){
+    var c = r.getAttribute('data-cat'); if (c) cats[c] = true;
+    var h = r.getAttribute('data-host'); if (h) hosts[h] = true;
+  });
+  var catSel = document.getElementById('catFilter');
+  Object.keys(cats).forEach(function(c){
+    var opt = document.createElement('option'); opt.value = c; opt.textContent = c;
+    catSel.appendChild(opt);
+  });
+  var hostKeys = Object.keys(hosts);
+  var hostSel = document.getElementById('hostFilter');
+  if (hostKeys.length > 1) {
+    hostSel.style.display = '';
+    hostKeys.forEach(function(h){
+      var opt = document.createElement('option'); opt.value = h; opt.textContent = h;
+      hostSel.appendChild(opt);
+    });
+  }
+  applyFilters();
+})();
 
-    $modListText = if ($LoadedModules.Count -gt 0) { [System.Net.WebUtility]::HtmlEncode(($LoadedModules -join '、')) } else { '無' }
-    $doc = "<html><head><meta charset='utf-8'><title>SecCheck-Toolkit 資安漏洞檢查報告</title>$css</head><body>" +
-           "<h2>SecCheck-Toolkit 資安漏洞檢查報告 (v$([System.Net.WebUtility]::HtmlEncode($ToolVersion)))</h2>" +
-           "<p class='meta'>產生時間：$(Get-Date -Format 'yyyy-MM-dd HH:mm')　執行模式：$([System.Net.WebUtility]::HtmlEncode($RunMode))　更新基準日：$($PatchDate.ToString('yyyy-MM-dd'))　檔案異動基準日：$($Since.ToString('yyyy-MM-dd'))　紀錄天數：$LogDays<br/>已載入模組：$modListText</p>" +
-           "<ul>$sum</ul>$actionCardsHtml$filterUi$body$guide</body></html>"
+function setStatusFilter(mode, btn){
+  currentStatus = mode;
+  var btns = document.querySelectorAll('.st-btn');
+  for (var i = 0; i < btns.length; i++) btns[i].classList.remove('active');
+  if (btn) btn.classList.add('active');
+  applyFilters();
+}
+
+function applyFilters(){
+  var kw = (document.getElementById('searchInput').value || '').trim().toLowerCase();
+  var cat = document.getElementById('catFilter').value;
+  var host = document.getElementById('hostFilter').value;
+  var rows = document.querySelectorAll('#reportTable tbody tr');
+  var shown = 0;
+  for (var i = 0; i < rows.length; i++){
+    var r = rows[i];
+    var st = r.getAttribute('data-status') || '';
+    var rCat = r.getAttribute('data-cat') || '';
+    var rHost = r.getAttribute('data-host') || '';
+    var okSt = (currentStatus === 'ALL') ||
+               (currentStatus === 'FW' && (st === 'FAIL' || st === 'WARN')) ||
+               (st === currentStatus);
+    var okCat = (!cat || rCat === cat);
+    var okHost = (!host || rHost === host);
+    var okKw = (!kw || r.textContent.toLowerCase().indexOf(kw) !== -1);
+    var show = okSt && okCat && okHost && okKw;
+    r.style.display = show ? '' : 'none';
+    if (show) shown++;
+  }
+  document.getElementById('visibleCount').textContent = '顯示 ' + shown + ' / ' + rows.length + ' 筆';
+}
+
+function toggleRiskSort(btn){
+  var tbody = document.querySelector('#reportTable tbody');
+  var rows = Array.prototype.slice.call(tbody.querySelectorAll('tr'));
+  var rank = { FAIL: 0, WARN: 1, OK: 2, INFO: 3 };
+  riskSorted = !riskSorted;
+  if (riskSorted) {
+    rows.sort(function(a, b){
+      var ra = rank[a.getAttribute('data-status')]; if (ra === undefined) ra = 9;
+      var rb = rank[b.getAttribute('data-status')]; if (rb === undefined) rb = 9;
+      if (ra !== rb) return ra - rb;
+      return parseInt(a.getAttribute('data-idx'), 10) - parseInt(b.getAttribute('data-idx'), 10);
+    });
+    btn.classList.add('active');
+    btn.textContent = '✓ 已依風險置頂';
+  } else {
+    rows.sort(function(a, b){
+      return parseInt(a.getAttribute('data-idx'), 10) - parseInt(b.getAttribute('data-idx'), 10);
+    });
+    btn.classList.remove('active');
+    btn.textContent = '依風險置頂排序';
+  }
+  rows.forEach(function(r){ tbody.appendChild(r); });
+}
+
+function copySummary(btn){
+  var txt = document.getElementById('summaryClipboard').value;
+  var done = function(){
+    btn.classList.add('copied');
+    var orig = btn.textContent;
+    btn.textContent = '✓ 已複製摘要！';
+    setTimeout(function(){ btn.classList.remove('copied'); btn.textContent = orig; }, 2000);
+  };
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(txt).then(done).catch(function(){ fallbackCopy(txt, done); });
+  } else {
+    fallbackCopy(txt, done);
+  }
+}
+
+function fallbackCopy(txt, cb){
+  var ta = document.createElement('textarea');
+  ta.value = txt; ta.style.position = 'fixed'; ta.style.opacity = '0';
+  document.body.appendChild(ta); ta.select();
+  try { document.execCommand('copy'); } catch(e) {}
+  document.body.removeChild(ta);
+  if (cb) cb();
+}
+</script>
+'@
+
+    $encVer  = [System.Net.WebUtility]::HtmlEncode($ToolVersion)
+    $encMode = [System.Net.WebUtility]::HtmlEncode($RunMode)
+    $doc = @"
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SecCheck-Toolkit 資安漏洞檢查報告 (v$encVer)</title>
+$css
+</head>
+<body>
+<div class="container">
+  <div class="header">
+    <div>
+      <h1>SecCheck-Toolkit 資安漏洞檢查報告 (v$encVer)</h1>
+      <div class="sub">
+        <span>產生時間：$nowStr</span>
+        <span>執行模式：$encMode</span>
+        <span>更新基準日：$($PatchDate.ToString('yyyy-MM-dd'))</span>
+        <span>異動基準日：$($Since.ToString('yyyy-MM-dd'))</span>
+        <span>紀錄天數：$LogDays 天</span>
+      </div>
+    </div>
+    <div class="header-actions">
+      <button type="button" class="btn-top" onclick="copySummary(this)">複製回報摘要</button>
+      <button type="button" class="btn-top" onclick="window.print()">列印 / 匯出 PDF</button>
+    </div>
+  </div>
+
+  <div class="kpi-grid">
+    <div class="kpi $scoreCls"><div class="label">安全健康評分</div><div class="num">$score <span style="font-size:14px;font-weight:600">/ 100</span></div><div class="hint">整體評估：$scoreLbl</div></div>
+    <div class="kpi crit"><div class="label">FAIL 嚴重異常</div><div class="num">$failCnt</div><div class="hint">建議優先立即處置</div></div>
+    <div class="kpi warn"><div class="label">WARN 警告複查</div><div class="num">$warnCnt</div><div class="hint">建議人工核對強化</div></div>
+    <div class="kpi ok"><div class="label">OK 通過項目</div><div class="num">$okCnt</div><div class="hint">符合安全基準</div></div>
+    <div class="kpi info"><div class="label">掃描檢查總數</div><div class="num">$totalCnt</div><div class="hint">涵蓋 $($hostNames.Count) 台主機</div></div>
+  </div>
+
+  <details class="mod-wrap">
+    <summary>已載入 $($LoadedModules.Count) 個檢查模組（點擊展開清單）</summary>
+    <div class="mod-badges">$modBadgesHtml</div>
+  </details>
+
+  $actionCardsHtml
+
+  <div class="panel">
+    <div class="toolbar">
+      <div class="tool-group">
+        <button type="button" class="st-btn active" onclick="setStatusFilter('ALL',this)">全部 ($totalCnt)</button>
+        <button type="button" class="st-btn" onclick="setStatusFilter('FAIL',this)">僅看 FAIL ($failCnt)</button>
+        <button type="button" class="st-btn" onclick="setStatusFilter('FW',this)">FAIL + WARN ($fwCnt)</button>
+        <button type="button" class="st-btn" onclick="setStatusFilter('WARN',this)">僅看 WARN ($warnCnt)</button>
+        <button type="button" class="st-btn" onclick="setStatusFilter('OK',this)">僅看 OK ($okCnt)</button>
+        <button type="button" onclick="toggleRiskSort(this)">依風險置頂排序</button>
+      </div>
+      <div class="tool-group">
+        <select id="hostFilter" style="display:none" onchange="applyFilters()"><option value="">全部主機</option></select>
+        <select id="catFilter" onchange="applyFilters()"><option value="">全部分類</option></select>
+        <input type="search" id="searchInput" placeholder="搜尋關鍵字（CVE / KB / IIS / RDP...）" oninput="applyFilters()">
+        <span class="count-tag" id="visibleCount"></span>
+      </div>
+    </div>
+    <div class="table-wrap">
+      <table id="reportTable">
+        <thead>
+          <tr><th>主機</th><th>分類</th><th>檢查項目</th><th>偵測結果</th><th>狀態</th><th>說明與處置建議</th></tr>
+        </thead>
+        <tbody>
+$($sbRows.ToString())
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  $guide
+  <textarea id="summaryClipboard" style="display:none">$clipTextEnc</textarea>
+</div>
+$scriptJs
+</body>
+</html>
+"@
 
     [System.IO.File]::WriteAllText($html, $doc, (New-Object System.Text.UTF8Encoding($true)))
 
