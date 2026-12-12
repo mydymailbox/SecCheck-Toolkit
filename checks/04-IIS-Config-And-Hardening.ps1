@@ -164,7 +164,8 @@ try {
         }
     $found = $false
     foreach ($pf in $pfs) {
-        $rule = $pf | Get-NetFirewallRule
+        $rule = $pf | Get-NetFirewallRule -ErrorAction SilentlyContinue
+        if (-not $rule) { continue }
         if ($rule.Enabled -eq 'True' -and $rule.Direction -eq 'Inbound' -and $rule.Action -eq 'Allow') {
             $lp = ($pf.LocalPort) -join ','
             $prog = ($rule | Get-NetFirewallApplicationFilter -ErrorAction SilentlyContinue).Program
@@ -206,8 +207,9 @@ $bakPathRegex = '(?i)(\\|/)(_?backup[^\\/]*|backup_[^\\/]*|[^\\/]*BK[^\\/]*|_?ol
 
 foreach ($f in $uniqueCfgFiles) {
     try {
-        # 讀取完整文字以支援跨行撰寫的設定標籤
+        # 讀取完整文字並移除 XML 註解區塊，避免已註解的設定造成誤報
         $raw = [System.IO.File]::ReadAllText($f)
+        $raw = [regex]::Replace($raw, '<!--[\s\S]*?-->', '')
         if ($raw -match $mkRegex) {
             $mkHit++
             & $AddR 'machineKey' '明確設定 machineKey' $f 'WARN' '完成修補與調查後建議更換金鑰 (多節點需一致)'

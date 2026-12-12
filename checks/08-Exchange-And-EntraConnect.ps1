@@ -21,9 +21,9 @@ if ((Test-Path $exSetupPath) -or $exSvc) {
     & $AddR 'CVE-2026-145693' '地端 Exchange Server' '未安裝' 'OK' ''
 }
 
-# 2. 檢查 Microsoft Entra Connect / Azure AD Connect (CVE-2026-20961 權限提升漏洞)
+# 2. 檢查 Microsoft Entra Connect / Azure AD Connect (CVE-2026-20961 權限提升漏洞，含 64/32 位元機碼)
 $adSyncSvc = Get-Service -Name 'ADSync' -ErrorAction SilentlyContinue
-$entraReg  = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*' -ErrorAction SilentlyContinue |
+$entraReg  = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*', 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*' -ErrorAction SilentlyContinue |
     Where-Object { $_.DisplayName -match 'Microsoft (Entra|Azure AD) Connect' } | Select-Object -First 1
 
 if ($adSyncSvc -or $entraReg) {

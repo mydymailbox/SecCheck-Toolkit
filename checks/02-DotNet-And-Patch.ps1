@@ -38,14 +38,19 @@ if ($rel) {
     & $AddR '.NET' '.NET Framework 4.x' '未安裝' 'OK' ''
 }
 
-# 檢查核心組件檔案實際版本與修改時間，作為修補是否已落地的佐證
-foreach ($swPath in @("$env:windir\Microsoft.NET\Framework64\v4.0.30319\System.Web.dll", "$env:windir\Microsoft.NET\Framework64\v2.0.50727\System.Web.dll")) {
-    if (Test-Path $swPath) {
-        $fi = Get-Item $swPath -ErrorAction SilentlyContinue
+# 檢查核心組件檔案實際版本與修改時間（同時涵蓋 64 位元與 32 位元架構），作為修補是否已落地的佐證
+$swPaths = @(
+    @{ Path = "$env:windir\Microsoft.NET\Framework64\v4.0.30319\System.Web.dll"; Tag = 'System.Web.dll (4.x x64)' },
+    @{ Path = "$env:windir\Microsoft.NET\Framework\v4.0.30319\System.Web.dll";   Tag = 'System.Web.dll (4.x x86)' },
+    @{ Path = "$env:windir\Microsoft.NET\Framework64\v2.0.50727\System.Web.dll"; Tag = 'System.Web.dll (2.0/3.5 x64)' },
+    @{ Path = "$env:windir\Microsoft.NET\Framework\v2.0.50727\System.Web.dll";   Tag = 'System.Web.dll (2.0/3.5 x86)' }
+)
+foreach ($sw in $swPaths) {
+    if (Test-Path $sw.Path) {
+        $fi = Get-Item $sw.Path -ErrorAction SilentlyContinue
         if ($fi) {
-            $tag = if ($swPath -match 'v4\.0') { 'System.Web.dll (4.x)' } else { 'System.Web.dll (2.0/3.5)' }
-            $st  = if ($fi.LastWriteTime -ge $PatchDate) { 'OK' } else { 'INFO' }
-            & $AddR '.NET' $tag "版本=$($fi.VersionInfo.FileVersion) / 修改時間=$($fi.LastWriteTime.ToString('yyyy-MM-dd HH:mm'))" $st 'NemesIIS 核心修補檔案；重開機後若修改時間於基準日後即代表檔案已更新'
+            $st = if ($fi.LastWriteTime -ge $PatchDate) { 'OK' } else { 'INFO' }
+            & $AddR '.NET' $sw.Tag "版本=$($fi.VersionInfo.FileVersion) / 修改時間=$($fi.LastWriteTime.ToString('yyyy-MM-dd HH:mm'))" $st 'NemesIIS 核心修補檔案；重開機後若修改時間於基準日後即代表檔案已更新'
         }
     }
 }
@@ -123,14 +128,14 @@ if ($wuaOk) {
     }
 }
 
-# 3. 指定 KB 核對
+# 3. 指定 KB 核對（僅比對 HotFix 與安裝成功 ResultCode=2 之 WUA 紀錄，避免失敗紀錄誤判）
 if ($RequiredKB -and $RequiredKB.Count -gt 0) {
     $hf = @($hfAll | Select-Object -ExpandProperty HotFixID)
-    $histTitles = ($hist | ForEach-Object { $_.Title }) -join "`n"
+    $okHistTitles = ($hist | Where-Object { $_.ResultCode -eq 2 } | ForEach-Object { $_.Title }) -join "`n"
     foreach ($kb in $RequiredKB) {
         $k = $kb.ToUpper()
         if ($k -notmatch '^KB') { $k = "KB$k" }
-        if ($hf -contains $k -or $histTitles -match [regex]::Escape($k)) {
+        if ($hf -contains $k -or $okHistTitles -match ("\b" + [regex]::Escape($k) + "\b")) {
             & $AddR 'Patch' "指定 KB $k" '已安裝' 'OK' ''
         } else {
             & $AddR 'Patch' "指定 KB $k" '未安裝' 'FAIL' ''
@@ -142,10 +147,11 @@ if ($RequiredKB -and $RequiredKB.Count -gt 0) {
 $pending = @()
 if (Test-Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\RebootPending') { $pending += 'CBS' }
 if (Test-Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\Auto Update\RebootRequired') { $pending += 'WindowsUpdate' }
+$recentInstalled = ($hfRecent.Count -gt 0) -or ($wuaOk -and $recent -and $recent.Count -gt 0)
 if ($pending.Count -gt 0) {
     # 若近期剛安裝更新但尚未重新開機，標示為 FAIL 以強調修補尚未生效
-    $rbStatus = if ($hfRecent.Count -gt 0) { 'FAIL' } else { 'WARN' }
-    $rbNote   = if ($hfRecent.Count -gt 0) { '已安裝近期更新但尚未重新開機，修補目前尚未生效！請儘速安排重開機' } else { '更新需重開機後才生效' }
+    $rbStatus = if ($recentInstalled) { 'FAIL' } else { 'WARN' }
+    $rbNote   = if ($recentInstalled) { '已安裝近期更新但尚未重新開機，修補目前尚未生效！請儘速安排重開機' } else { '更新需重開機後才生效' }
     & $AddR 'Patch' '待重新開機' ($pending -join ',') $rbStatus $rbNote
 } else {
     & $AddR 'Patch' '待重新開機' '否' 'OK' ''

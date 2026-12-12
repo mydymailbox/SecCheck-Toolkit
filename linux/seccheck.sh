@@ -23,19 +23,31 @@ OUTPUT_DIR=""
 FORCE_ONLINE=0
 LOG_DAYS=14
 
-# 解析命令列參數
+# 解析命令列參數（檢查參數值存在，避免缺值時 shift 2 造成無窮迴圈）
 while [[ $# -gt 0 ]]; do
     case "$1" in
         -o|--output)
-            OUTPUT_DIR="${2:-}"
+            if [[ $# -lt 2 || -z "${2:-}" ]]; then
+                echo "[錯誤] 參數 $1 必須指定輸出目錄路徑。" >&2
+                exit 1
+            fi
+            OUTPUT_DIR="$2"
             shift 2
             ;;
         --days)
-            LOG_DAYS="${2:-14}"
+            if [[ $# -lt 2 || ! "${2:-}" =~ ^[0-9]+$ || "${2:-0}" -le 0 ]]; then
+                echo "[錯誤] 參數 --days 必須為正整數（例如 --days 14）。" >&2
+                exit 1
+            fi
+            LOG_DAYS="$2"
             shift 2
             ;;
         --repo)
-            REPO_BASE_URL="${2:-$REPO_BASE_URL}"
+            if [[ $# -lt 2 || -z "${2:-}" ]]; then
+                echo "[錯誤] 參數 --repo 必須指定網址。" >&2
+                exit 1
+            fi
+            REPO_BASE_URL="$2"
             shift 2
             ;;
         --force-online)
@@ -43,7 +55,7 @@ while [[ $# -gt 0 ]]; do
             shift
             ;;
         -h|--help)
-            echo "用法：sudo bash seccheck.sh [-o 輸出目錄] [--days 回溯天數] [--force-online]"
+            echo "用法：sudo bash seccheck.sh [-o|--output 輸出目錄] [--days 回溯天數] [--repo 來源網址] [--force-online]"
             exit 0
             ;;
         *)
@@ -128,7 +140,7 @@ fi
 LOADED_MOD_NAMES=""
 export SECCHECK_LOG_DAYS="$LOG_DAYS"
 
-while IFS='|' read -r mod_path mod_name; do
+while IFS='|' read -r mod_path mod_name || [[ -n "${mod_path:-}" ]]; do
     # 略過註解與空白行
     [[ -z "$mod_path" || "$mod_path" =~ ^[[:space:]]*# ]] && continue
     printf '  \033[0;90m執行模組：%s (%s)\033[0m\n' "$mod_name" "$mod_path"
@@ -150,12 +162,16 @@ while IFS='|' read -r mod_path mod_name; do
     fi
 done < "$MANIFEST_FILE"
 
-# 4. 決定報告輸出目錄（避免寫入系統目錄）
+# 4. 決定報告輸出目錄（若目前目錄不可寫入則自動退回 /tmp/SecCheck_Report）
 if [[ -z "$OUTPUT_DIR" ]]; then
     if [[ "$USE_LOCAL" -eq 1 ]]; then
         OUTPUT_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)/SecCheck_Report"
     else
-        OUTPUT_DIR="$(pwd)/SecCheck_Report"
+        if [[ -w "$(pwd)" ]]; then
+            OUTPUT_DIR="$(pwd)/SecCheck_Report"
+        else
+            OUTPUT_DIR="/tmp/SecCheck_Report"
+        fi
     fi
 fi
 

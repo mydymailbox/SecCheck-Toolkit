@@ -29,9 +29,11 @@ function Get-HostSummary {
     $noIisLog   = @($Rows | Where-Object { $_.Category -eq 'Log' -and $_.Item -like 'IIS 請求總數*' -and $_.Value -eq '0' })
     $remoteFail = @($Rows | Where-Object { $_.Category -eq 'Remote' -and $_.Status -eq 'FAIL' })
 
-    # 捕捉未來新增模組所產出的其他未分類高風險失敗項目
+    # 捕捉未來新增模組所產出的其他未分類高風險失敗與警告項目
     $knownFailCats = @('IOC', 'w3wp 子程序', 'OS', 'Patch', 'RequestFiltering', 'Remote')
     $otherFail = @($Rows | Where-Object { $_.Status -eq 'FAIL' -and $_.Category -notin $knownFailCats })
+    $knownWarnCats = @('Patch', 'WebShell', 'machineKey', 'w3wp 子程序', 'Log', '.NET', 'ASP.NET 元件', 'URL Rewrite', 'Firewall', 'Hardening')
+    $otherWarn = @($Rows | Where-Object { $_.Status -eq 'WARN' -and $_.Category -notin $knownWarnCats })
 
     if ($remoteFail.Count -gt 0) {
         $level    = 'CRIT'
@@ -88,6 +90,12 @@ function Get-HostSummary {
 
     if ($mkWarn.Count -gt 0) {
         $actions.Add('【善後強化】偵測到 web.config 明確寫死 machineKey，完成修補並確認無入侵後建議更換新金鑰（多節點須同步）。')
+    }
+
+    if ($otherWarn.Count -gt 0) {
+        if ($level -eq 'OK') { $level = 'WARN'; $headline = "需人工複查：偵測到 $($otherWarn.Count) 項安全提醒或建議強化項目" }
+        $owNames = ($otherWarn | ForEach-Object { "[$($_.Category)] $($_.Item)" } | Select-Object -First 5) -join '、'
+        $actions.Add("【安全提醒】其他檢查模組回報提醒項目：$owNames，請參閱明細表評估修補或強化。")
     }
 
     if ($actions.Count -eq 0) {
@@ -153,7 +161,7 @@ function Export-SecurityReport {
         [datetime]$PatchDate,
         [datetime]$Since,
         [int]$LogDays,
-        [string]$ToolVersion = '2.0.0',
+        [string]$ToolVersion = '2.1.0',
         [string]$RunMode = '未知',
         [string[]]$LoadedModules = @()
     )
@@ -238,7 +246,7 @@ function filterRows(mode, btn){
 <details class="guide-wrap">
 <summary>點擊展開：完整通用修補與緩解參考指引（含趨勢科技虛擬修補規則 ID）</summary>
 <div class="guide">
-<h3>建議更新與處置指引（NemesIIS / iis2bleed 及 IIS 通用強化）</h3>
+<h3>建議更新與處置指引（NemesIIS / iis2bleed / CVE-2026-105519 及 Windows 伺服器強化）</h3>
 
 <h4>一、優先確認是否已遭入侵（對應 <span class="tag-red">FAIL</span>：IOC、w3wp 子程序、異常 WebShell）</h4>
 <ol>
@@ -252,8 +260,10 @@ function filterRows(mode, btn){
   <li><b>風險排序</b>：對外暴露且啟用 IIS + 傳統 ASP.NET 的主機最優先，內部網站次之。</li>
   <li><b>安裝對應月份官方安全更新</b>（請依各主機作業系統與 .NET 版本對應 MSRC 清單，<b>切勿將單一 KB 套用於所有主機</b>）：
     <ul>
+      <li><b>CVE-2026-105519 (12/10 緊急頻外更新)</b>：安裝 <code>2026-12-10</code> 緊急頻外更新（Server 2025: <code>KB5143580</code>、Server 2022: <code>KB5143584</code>、Server 2019: <code>KB5143582</code>、Server 2016: <code>KB5143581</code>），修補 IIS 路徑等價存取繞過與 RCE。</li>
       <li><b>NemesIIS (CVE-2026-142748)</b>：安裝 <code>.NET Framework</code> 安全更新。</li>
       <li><b>iis2bleed (CVE-2026-145705)</b>：安裝 <code>Windows 累積更新</code>（修補 HTTP.sys）。</li>
+      <li><b>Exchange Server (CVE-2026-145693) / Entra Connect (CVE-2026-20961)</b>：若偵測到本機部署，請立即套用微軟緊急緩解規則或升級至最新修補版本。</li>
       <li>離線環境可下載對應 <code>.msu</code> 後執行 <code>wusa.exe &lt;檔名&gt;.msu /quiet /norestart</code> 安裝。</li>
     </ul>
   </li>

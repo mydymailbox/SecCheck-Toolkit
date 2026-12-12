@@ -58,14 +58,9 @@ csv_escape() {
     printf '"%s"' "$s"
 }
 
-# 將文字進行 HTML 實體編碼
+# 將文字進行 HTML 實體編碼（使用 sed 以相容 Bash 4.x 至 5.3+，避免 patsub_replacement 導致 & 展開異常）
 html_escape() {
-    local s="$1"
-    s="${s//&/&amp;}"
-    s="${s//</&lt;}"
-    s="${s//>/&gt;}"
-    s="${s//\"/&quot;}"
-    printf '%s' "$s"
+    printf '%s' "$1" | sed 's/&/\&amp;/g; s/</\&lt;/g; s/>/\&gt;/g; s/"/\&quot;/g; s/'"'"'/\&#39;/g'
 }
 
 # 輸出主控台彩色摘要與結果明細

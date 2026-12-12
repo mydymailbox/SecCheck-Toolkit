@@ -11,16 +11,17 @@
 ### Windows 主機（以系統管理員身分開啟 PowerShell）
 
 ```powershell
-[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12; irm https://raw.githubusercontent.com/mydymailbox/SecCheck-Toolkit/main/Invoke-SecCheck.ps1 | iex
+[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12; (irm https://raw.githubusercontent.com/mydymailbox/SecCheck-Toolkit/main/Invoke-SecCheck.ps1).TrimStart([char]0xFEFF) | iex
 ```
 
 - **線上帶參數執行**（指定輸出目錄、遠端主機或特定 KB）：
   ```powershell
   [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
-  $s = irm https://raw.githubusercontent.com/mydymailbox/SecCheck-Toolkit/main/Invoke-SecCheck.ps1
+  $s = (irm https://raw.githubusercontent.com/mydymailbox/SecCheck-Toolkit/main/Invoke-SecCheck.ps1).TrimStart([char]0xFEFF)
   & ([scriptblock]::Create($s)) -OutputDir 'C:\Temp\SecCheck_Report' -RequiredKB KB5143584
   ```
 - **離線執行**：下載專案 ZIP 解壓後，對 `Run-SecCheck.bat` 按右鍵「以系統管理員身分執行」。
+- **常用進階參數**：`-ComputerName WEB01,WEB02`、`-ComputerListFile .\hosts.txt`、`-OutputDir <路徑>`、`-PatchDate <日期>`、`-Since <日期>`、`-LogDays <天數>`、`-RequiredKB KB1,KB2`、`-ForceOnline`。
 
 ### Linux 主機（Ubuntu / Debian / RHEL / CentOS / Rocky / Alma 等）
 
@@ -33,6 +34,7 @@ curl -fsSL https://raw.githubusercontent.com/mydymailbox/SecCheck-Toolkit/main/l
   curl -fsSL https://raw.githubusercontent.com/mydymailbox/SecCheck-Toolkit/main/linux/seccheck.sh | sudo bash -s -- --output /tmp/SecCheck_Report
   ```
 - **離線執行**：下載專案 ZIP 解壓後執行 `sudo bash ./linux/seccheck.sh`。
+- **常用進階參數**：`-o|--output <路徑>`、`--days <天數>`、`--repo <來源網址>`、`--force-online`。
 
 ---
 
@@ -76,7 +78,7 @@ curl -fsSL https://raw.githubusercontent.com/mydymailbox/SecCheck-Toolkit/main/l
 | `01-os-kernel-cve.sh` | 發行版 EOL、Kernel 版本、待重開機狀態、`CVE-2026-52910` `unprivileged_bpf_disabled` 緩解、APT/DNF/YUM 待安裝安全更新 |
 | `02-ssh-sudo-auth.sh` | OpenSSH 版本與 `sshd_config` (Root 登入、密碼登入、空密碼)、`sudo` 版本與 `NOPASSWD`、UID 0 與無密碼帳號 |
 | `03-web-and-services.sh` | Nginx / Apache / PHP / Docker 盤點、高風險連接埠 (`23/2375/3306/5432/6379/11211/27017`) 對外暴露、UFW/firewalld/nftables/iptables 狀態 |
-| `04-ioc-and-persistence.sh` | `/tmp` / `memfd` 無檔案異常程序、可疑 `crontab` 下載執行語法、網頁目錄近期異動疑似 WebShell、SSH 暴力破解紀錄 |
+| `04-ioc-and-persistence.sh` | `/tmp` / `memfd` 無檔案異常程序、高風險目錄可疑 SUID 檔案、可疑 `crontab` 下載執行語法、網頁目錄近期異動疑似 WebShell、SSH 暴力破解紀錄 |
 
 ---
 

@@ -7,10 +7,10 @@
 
 使用範例：
   1. 線上最簡執行（於管理員 PowerShell 執行）：
-     [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12; irm https://raw.githubusercontent.com/mydymailbox/SecCheck-Toolkit/main/Invoke-SecCheck.ps1 | iex
+     [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12; (irm https://raw.githubusercontent.com/mydymailbox/SecCheck-Toolkit/main/Invoke-SecCheck.ps1).TrimStart([char]0xFEFF) | iex
 
   2. 線上帶參數執行：
-     [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12; & ([scriptblock]::Create((irm https://raw.githubusercontent.com/mydymailbox/SecCheck-Toolkit/main/Invoke-SecCheck.ps1))) -OutputDir C:\Reports
+     [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12; & ([scriptblock]::Create((irm https://raw.githubusercontent.com/mydymailbox/SecCheck-Toolkit/main/Invoke-SecCheck.ps1).TrimStart([char]0xFEFF))) -OutputDir C:\Reports
 
   3. 離線本機執行：
      .\Invoke-SecCheck.ps1
@@ -66,7 +66,7 @@ function Get-AssetText {
         # 使用 WebClient 並明確指定 UTF-8 編碼，避免 PowerShell 5.1 下載中文時發生亂碼
         $wc = New-Object System.Net.WebClient
         $wc.Encoding = [System.Text.Encoding]::UTF8
-        $wc.Headers.Add('User-Agent', 'SecCheck-Toolkit/2.0')
+        $wc.Headers.Add('User-Agent', 'SecCheck-Toolkit/2.1.0')
         try {
             return $wc.DownloadString($url)
         } finally {
@@ -84,7 +84,7 @@ try {
     return
 }
 
-$toolVersion = if ($manifest.version) { $manifest.version } else { '2.0.0' }
+$toolVersion = if ($manifest.version) { $manifest.version } else { '2.1.0' }
 
 # 套用預設基準日期與紀錄天數（使用者若未手動指定參數則採用清單預設值）
 $effPatchDate = if ($null -ne $PatchDate) { [datetime]$PatchDate } else { [datetime]$manifest.defaults.patchDate }
@@ -176,13 +176,14 @@ $RunnerBlock = {
     return $results
 }
 
-# 5. 解析掃描目標清單（本機或遠端多主機）
+# 5. 解析掃描目標清單與指定 KB（相容批次檔 -File 模式傳入逗號或分號分隔字串）
+$RequiredKB = @($RequiredKB | ForEach-Object { $_ -split '[,;]' } | ForEach-Object { $_.Trim() } | Where-Object { $_ } | Select-Object -Unique)
 $targets = @()
 if ($ComputerListFile) {
     $targets += Get-Content $ComputerListFile | Where-Object { $_.Trim() -and -not $_.StartsWith('#') } | ForEach-Object { $_.Trim() }
 }
 if ($ComputerName) {
-    $targets += $ComputerName
+    $targets += ($ComputerName | ForEach-Object { $_ -split '[,;]' } | ForEach-Object { $_.Trim() } | Where-Object { $_ })
 }
 $targets = @($targets | Select-Object -Unique)
 
@@ -193,10 +194,10 @@ if ($targets.Count -eq 0) {
         Write-Warning '請以「系統管理員」身分執行，否則部分項目（Security 事件、IIS 設定）會讀取失敗。'
     }
     Write-Host "開始檢查本機 $env:COMPUTERNAME（共 $($modulePayloads.Count) 個模組）..." -ForegroundColor Cyan
-    $all = & $RunnerBlock $modulePayloads $effPatchDate $effSince $effLogDays $RequiredKB
+    $all = @(& $RunnerBlock $modulePayloads $effPatchDate $effSince $effLogDays $RequiredKB)
 } else {
     Write-Host "透過 WinRM 檢查 $($targets.Count) 台主機：$($targets -join ', ')" -ForegroundColor Cyan
-    $all = Invoke-Command -ComputerName $targets -ScriptBlock $RunnerBlock -ArgumentList (,$modulePayloads), $effPatchDate, $effSince, $effLogDays, $RequiredKB -ErrorAction Continue -ErrorVariable remErr
+    $all = @(Invoke-Command -ComputerName $targets -ScriptBlock $RunnerBlock -ArgumentList (,$modulePayloads), $effPatchDate, $effSince, $effLogDays, $RequiredKB -ErrorAction Continue -ErrorVariable remErr)
     foreach ($e in $remErr) {
         $all += [pscustomobject]@{
             Computer = $e.TargetObject

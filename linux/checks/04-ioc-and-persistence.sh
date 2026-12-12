@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # 模組名稱：持久化後門、可疑 SUID、WebShell 與異常程序 IOC 檢查
-# 功能說明：檢查可疑記憶體／暫存目錄執行程序、近期異常排程任務、網頁目錄近期異動疑似 WebShell，
-#          以及近期 SSH 登入失敗暴力破解紀錄。
+# 功能說明：檢查可疑記憶體／暫存目錄執行程序、可疑 SUID 檔案、近期異常排程任務、
+#          網頁目錄近期異動疑似 WebShell，以及近期 SSH 登入失敗暴力破解紀錄。
 
 log_days="${SECCHECK_LOG_DAYS:-14}"
 
@@ -12,10 +12,13 @@ if [[ -d /proc ]]; then
         [[ -L "$p/exe" ]] || continue
         exe_target="$(readlink "$p/exe" 2>/dev/null || true)"
         if printf '%s' "$exe_target" | grep -Eq '^(/tmp/|/var/tmp/|/dev/shm/|memfd:)|\(deleted\)$'; then
-            # 排除常見系統更新殘留之良性行程（如 systemd / sshd / dockerd）
-            if ! printf '%s' "$exe_target" | grep -Eq '/usr/(bin|sbin|lib|libexec)/'; then
+            # 排除系統套件更新後殘留之良性系統執行檔路徑（相容 usrmerge 與舊版非 usrmerge 系統）
+            if ! printf '%s' "$exe_target" | grep -Eq '^(/usr)?/(bin|sbin|lib|lib64|libexec)/'; then
                 pid="${p#/proc/}"
-                cmd="$(tr '\0' ' ' < "$p/cmdline" 2>/dev/null | cut -c1-120 || true)"
+                cmd=""
+                if [[ -r "$p/cmdline" ]]; then
+                    cmd="$(tr '\0' ' ' 2>/dev/null < "$p/cmdline" | cut -c1-120 || true)"
+                fi
                 susp_procs="${susp_procs}[PID ${pid}] ${exe_target} (${cmd}) ; "
             fi
         fi
@@ -28,16 +31,49 @@ else
     add_result "IOC" "異常路徑或無檔案執行程序" "未發現" "OK" ""
 fi
 
-# 2. 檢查 crontab 中包含遠端下載並直接執行 (curl|sh / wget|bash / base64) 之可疑排程
-cron_hits="$(grep -RnsE '(curl|wget)[^|]*\|[[:space:]]*(sh|bash)|base64[[:space:]]+-d|/dev/tcp/' /etc/crontab /etc/cron.d /var/spool/cron 2>/dev/null | head -n 10 || true)"
+# 2. 檢查暫存區與家目錄下異常 SUID 提權後門檔案（正常系統不應於此類目錄出現 SUID 檔案）
+suid_dirs=(/tmp /var/tmp /dev/shm /home /var/www)
+suid_hits=""
+suid_cnt=0
+for sd in "${suid_dirs[@]}"; do
+    [[ -d "$sd" ]] || continue
+    found_suid="$(find "$sd" -xdev -type f -perm -4000 2>/dev/null | head -n 10 || true)"
+    if [[ -n "$found_suid" ]]; then
+        while IFS= read -r sf; do
+            [[ -z "$sf" ]] && continue
+            suid_cnt=$((suid_cnt + 1))
+            if [[ "$suid_cnt" -le 5 ]]; then
+                suid_hits="${suid_hits}${sf} ; "
+            fi
+        done <<< "$found_suid"
+    fi
+done
+
+if [[ "$suid_cnt" -gt 0 ]]; then
+    add_result "IOC" "高風險目錄可疑 SUID 檔案" "共 ${suid_cnt} 個（${suid_hits}）" "FAIL" "在暫存、家目錄或網頁目錄發現 SUID 檔案，極可能為提權後門，請立即核查"
+else
+    add_result "IOC" "高風險目錄可疑 SUID 檔案" "未發現" "OK" ""
+fi
+
+# 3. 檢查 crontab 與定期排程目錄中包含遠端下載執行或反彈 Shell 之可疑排程（排除註解行）
+cron_targets=()
+for ct in /etc/crontab /etc/cron.d /var/spool/cron /etc/cron.hourly /etc/cron.daily /etc/cron.weekly /etc/cron.monthly; do
+    [[ -e "$ct" ]] && cron_targets+=("$ct")
+done
+
+cron_hits=""
+if [[ "${#cron_targets[@]}" -gt 0 ]]; then
+    cron_hits="$(grep -RnsE '(curl|wget)[^|]*\|[[:space:]]*(sh|bash)|base64[[:space:]]+-d|/dev/tcp/' "${cron_targets[@]}" 2>/dev/null | grep -Ev '^[^:]+:[0-9]+:[[:space:]]*#' | head -n 10 || true)"
+fi
+
 if [[ -n "$cron_hits" ]]; then
-    sample="$(printf '%s\n' "$cron_hits" | head -n 3 | tr '\n' ' ; ')"
+    sample="$(printf '%s\n' "$cron_hits" | head -n 3 | paste -sd ';' -)"
     add_result "IOC" "可疑排程任務 (Crontab)" "$sample" "FAIL" "排程內含疑似下載執行或反彈 Shell 語法，請立即人工複查"
 else
     add_result "IOC" "可疑排程任務 (Crontab)" "未發現高風險下載執行特徵" "OK" ""
 fi
 
-# 3. 檢查常見網頁目錄近期新增或修改之可執行網頁檔（疑似 WebShell）
+# 4. 檢查常見網頁目錄近期新增或修改之可執行網頁檔（疑似 WebShell）
 web_dirs=(/var/www /usr/share/nginx/html /srv/www)
 ws_hits=""
 ws_cnt=0
@@ -61,7 +97,7 @@ else
     add_result "WebShell" "網頁目錄近期異動檔 (近 ${log_days} 天)" "無" "OK" ""
 fi
 
-# 4. 檢查近期 SSH 登入失敗次數（暴力破解監測）
+# 5. 檢查近期 SSH 登入失敗次數（優先讀取 auth.log / secure，無傳統日誌時自動改用 journalctl）
 auth_log=""
 if [[ -r /var/log/auth.log ]]; then
     auth_log="/var/log/auth.log"
@@ -75,5 +111,12 @@ if [[ -n "$auth_log" ]]; then
         add_result "Log" "SSH 登入失敗次數 ($auth_log)" "${fail_cnt} 次" "WARN" "偵測到大量 SSH 登入失敗，建議確認已停用密碼登入並限制來源 IP 或啟用 Fail2ban"
     else
         add_result "Log" "SSH 登入失敗次數 ($auth_log)" "${fail_cnt:-0} 次" "INFO" ""
+    fi
+elif command -v journalctl >/dev/null 2>&1; then
+    fail_cnt="$(journalctl -u ssh -u sshd --since "${log_days} days ago" --no-pager 2>/dev/null | grep -cE 'Failed password|Invalid user' || true)"
+    if [[ "${fail_cnt:-0}" -ge 100 ]]; then
+        add_result "Log" "SSH 登入失敗次數 (journalctl 近 ${log_days} 天)" "${fail_cnt} 次" "WARN" "偵測到大量 SSH 登入失敗，建議確認已停用密碼登入並限制來源 IP 或啟用 Fail2ban"
+    else
+        add_result "Log" "SSH 登入失敗次數 (journalctl 近 ${log_days} 天)" "${fail_cnt:-0} 次" "INFO" ""
     fi
 fi

@@ -9,19 +9,39 @@ param(
 
 $AddR = $Context.AddResult
 
-# 1. SMBv1 協定狀態檢查
-$smb1Reg = (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Services\LanmanServer\Parameters' -Name 'SMB1' -ErrorAction SilentlyContinue).SMB1
-$smb1Feat = $null
-if (Get-Command Get-WindowsOptionalFeature -ErrorAction SilentlyContinue) {
+# 1. SMBv1 協定狀態檢查（綜合機碼、SMB 伺服器組態與角色功能，降低舊版系統假陰性）
+$smb1Enabled = $false
+$smb1Checked = $false
+if (Get-Command Get-SmbServerConfiguration -ErrorAction SilentlyContinue) {
     try {
-        $f = Get-WindowsOptionalFeature -Online -FeatureName 'SMB1Protocol' -ErrorAction Stop
-        if ($f) { $smb1Feat = ($f.State -eq 'Enabled') }
+        $smbCfg = Get-SmbServerConfiguration -ErrorAction Stop
+        $smb1Checked = $true
+        if ($smbCfg.EnableSMB1Protocol -eq $true) { $smb1Enabled = $true }
     } catch {}
 }
-if ($smb1Reg -eq 1 -or $smb1Feat -eq $true) {
+$smb1Reg = (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Services\LanmanServer\Parameters' -Name 'SMB1' -ErrorAction SilentlyContinue).SMB1
+if ($null -ne $smb1Reg) {
+    $smb1Checked = $true
+    if ($smb1Reg -eq 1) { $smb1Enabled = $true }
+}
+if (-not $smb1Enabled -and (Get-Command Get-WindowsFeature -ErrorAction SilentlyContinue)) {
+    try {
+        $wf = Get-WindowsFeature -Name 'FS-SMB1' -ErrorAction Stop
+        if ($wf) { $smb1Checked = $true; if ($wf.Installed) { $smb1Enabled = $true } }
+    } catch {}
+}
+if (-not $smb1Enabled -and (Get-Command Get-WindowsOptionalFeature -ErrorAction SilentlyContinue)) {
+    try {
+        $f = Get-WindowsOptionalFeature -Online -FeatureName 'SMB1Protocol' -ErrorAction Stop
+        if ($f) { $smb1Checked = $true; if ($f.State -eq 'Enabled') { $smb1Enabled = $true } }
+    } catch {}
+}
+if ($smb1Enabled) {
     & $AddR 'Baseline' 'SMBv1 協定' '已啟用' 'FAIL' 'SMBv1 為勒索軟體橫向移動主要跳板，建議立即停用'
-} else {
+} elseif ($smb1Checked) {
     & $AddR 'Baseline' 'SMBv1 協定' '已停用' 'OK' ''
+} else {
+    & $AddR 'Baseline' 'SMBv1 協定' '無法完整驗證（建議以系統管理員權限複查）' 'INFO' ''
 }
 
 # 2. 遠端桌面 (RDP) 與網路層級驗證 (NLA) 檢查
@@ -66,13 +86,29 @@ if ($enabledWeak.Count -gt 0) {
     & $AddR 'Baseline' '過時加密協定 (SCHANNEL)' '未發現明確啟用之弱協定' 'OK' ''
 }
 
-# 4. 本機 Administrators 群組成員盤點
+# 4. 本機 Administrators 群組成員盤點（若網域孤立 SID 導致 Get-LocalGroupMember 失敗則退回 net localgroup）
+$admins = @()
 try {
     if (Get-Command Get-LocalGroupMember -ErrorAction SilentlyContinue) {
         $admins = @(Get-LocalGroupMember -Group 'Administrators' -ErrorAction Stop | ForEach-Object { "$($_.Name) ($($_.PrincipalSource))" })
-        $st = if ($admins.Count -gt 5) { 'WARN' } else { 'INFO' }
-        & $AddR 'Baseline' '本機 Administrators 成員' ("共 $($admins.Count) 個：" + ($admins -join ' ; ')) $st '請定期核對是否有不明或未授權之高權限帳號'
     }
-} catch {
-    & $AddR 'Baseline' '本機 Administrators 成員' '讀取失敗' 'INFO' $_.Exception.Message
+} catch {}
+if ($admins.Count -eq 0) {
+    try {
+        $netOut = & "$env:SystemRoot\System32\net.exe" localgroup Administrators 2>$null
+        $inList = $false
+        foreach ($line in $netOut) {
+            if ($line -match '^-{5,}') { $inList = $true; continue }
+            if ($inList) {
+                if ([string]::IsNullOrWhiteSpace($line) -or $line -match '成功|successfully') { break }
+                $admins += $line.Trim()
+            }
+        }
+    } catch {}
+}
+if ($admins.Count -gt 0) {
+    $st = if ($admins.Count -gt 5) { 'WARN' } else { 'INFO' }
+    & $AddR 'Baseline' '本機 Administrators 成員' ("共 $($admins.Count) 個：" + ($admins -join ' ; ')) $st '請定期核對是否有不明或未授權之高權限帳號'
+} else {
+    & $AddR 'Baseline' '本機 Administrators 成員' '讀取失敗' 'INFO' '請以系統管理員身分手動執行 net localgroup Administrators 檢視'
 }

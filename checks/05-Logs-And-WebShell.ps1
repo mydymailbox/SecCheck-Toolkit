@@ -131,7 +131,7 @@ if (Test-Path $herr) {
         try {
             foreach ($line in (& $ReadSharedLines $f.FullName)) {
                 if ($line.Length -eq 0) { continue }
-                if ($line.StartsWith('#Fields:')) { $iR = [array]::IndexOf($line.Substring(9).Split(' '), 's-reason'); continue }
+                if ($line.StartsWith('#Fields:')) { $iR = [array]::IndexOf(($line.Substring(8).Trim() -split '\s+'), 's-reason'); continue }
                 if ($line[0] -eq '#' -or $iR -lt 0) { continue }
                 $hcount++
                 $p = $line.Split(' ')

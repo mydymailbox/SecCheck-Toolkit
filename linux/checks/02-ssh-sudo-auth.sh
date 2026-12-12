@@ -5,8 +5,12 @@
 
 # 1. OpenSSH 版本與設定檢查
 if command -v sshd >/dev/null 2>&1 || command -v ssh >/dev/null 2>&1; then
-    ssh_ver="$(ssh -V 2>&1 | head -n1)"
-    add_result "SSH" "OpenSSH 版本" "$ssh_ver" "INFO" "請確認已套用發行版最新安全修補（防範 regreSSHion 等遠端漏洞）"
+    if command -v ssh >/dev/null 2>&1; then
+        ssh_ver="$(ssh -V 2>&1 | head -n1)"
+    else
+        ssh_ver="$(sshd -V 2>&1 | head -n1)"
+    fi
+    add_result "SSH" "OpenSSH 版本" "$ssh_ver" "INFO" "請確認已套用發行版最新安全修補（防範遠端記憶體與認證漏洞）"
 
     # 讀取有效 sshd 設定（優先使用 sshd -T 以涵蓋 Include 子設定檔）
     sshd_dump=""
@@ -53,7 +57,7 @@ if command -v sudo >/dev/null 2>&1; then
         nopw_hits="$(grep -Rns 'NOPASSWD' /etc/sudoers /etc/sudoers.d 2>/dev/null | grep -Ev '^[[:space:]]*#|:[[:space:]]*#' | head -n 10 || true)"
         if [[ -n "$nopw_hits" ]]; then
             cnt="$(printf '%s\n' "$nopw_hits" | wc -l | tr -d ' ')"
-            sample="$(printf '%s\n' "$nopw_hits" | head -n 3 | tr '\n' '; ')"
+            sample="$(printf '%s\n' "$nopw_hits" | head -n 3 | paste -sd ';' -)"
             add_result "Auth" "sudo NOPASSWD 規則" "發現 ${cnt} 筆（${sample}）" "WARN" "若帳號遭入侵可直接免密提權至 root，請定期檢視最小權限原則"
         else
             add_result "Auth" "sudo NOPASSWD 規則" "未發現" "OK" ""

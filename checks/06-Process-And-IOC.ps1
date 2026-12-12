@@ -21,6 +21,7 @@ $bad    = 'cmd.exe', 'powershell.exe', 'pwsh.exe', 'whoami.exe', 'net.exe', 'net
 
 function Get-ProcessRiskLevel {
     param([string]$ImagePath)
+    if ([string]::IsNullOrWhiteSpace($ImagePath)) { return 'BENIGN' }
     $leaf = [System.IO.Path]::GetFileName($ImagePath).ToLower()
     if ($bad -contains $leaf) { return 'FAIL' }
     elseif ($benign -contains $leaf) { return 'BENIGN' }
@@ -48,20 +49,25 @@ if ($Shared.HasIIS) {
     }
     if ($live -eq 0) { & $AddR 'w3wp 子程序' '目前執行中' '無可疑子程序' 'OK' '' }
 
-    # 考量事件紀錄 XPath 區分大小寫，動態組合 w3wp 與動態編譯器（vbc/csc）路徑以偵測孫程序入侵鏈
+    # 考量事件紀錄 XPath 區分大小寫，動態組合 w3wp 與動態編譯器（vbc/csc，含 .NET 4.x 與 2.0/3.5）常見大小寫變體
     $wd = $env:windir
-    $w3Paths = @(
-        "$wd\System32\inetsrv\w3wp.exe",
-        "$wd\SysWOW64\inetsrv\w3wp.exe",
-        "$($wd.ToLower())\system32\inetsrv\w3wp.exe",
-        "$($wd.ToLower())\syswow64\inetsrv\w3wp.exe",
-        "$($wd.ToUpper())\SYSTEM32\INETSRV\W3WP.EXE",
-        "$($wd.ToUpper())\SYSWOW64\INETSRV\W3WP.EXE",
-        "$wd\Microsoft.NET\Framework64\v4.0.30319\vbc.exe",
-        "$wd\Microsoft.NET\Framework\v4.0.30319\vbc.exe",
-        "$wd\Microsoft.NET\Framework64\v4.0.30319\csc.exe",
-        "$wd\Microsoft.NET\Framework\v4.0.30319\csc.exe"
-    ) | Select-Object -Unique
+    $relTargets = @(
+        'System32\inetsrv\w3wp.exe',
+        'SysWOW64\inetsrv\w3wp.exe',
+        'Microsoft.NET\Framework64\v4.0.30319\vbc.exe',
+        'Microsoft.NET\Framework\v4.0.30319\vbc.exe',
+        'Microsoft.NET\Framework64\v4.0.30319\csc.exe',
+        'Microsoft.NET\Framework\v4.0.30319\csc.exe',
+        'Microsoft.NET\Framework64\v2.0.50727\vbc.exe',
+        'Microsoft.NET\Framework\v2.0.50727\vbc.exe',
+        'Microsoft.NET\Framework64\v2.0.50727\csc.exe',
+        'Microsoft.NET\Framework\v2.0.50727\csc.exe'
+    )
+    $w3Paths = @($relTargets | ForEach-Object {
+        "$wd\$_"
+        "$($wd.ToLower())\$($_.ToLower())"
+        "$($wd.ToUpper())\$($_.ToUpper())"
+    } | Select-Object -Unique)
     $parents = ($w3Paths | ForEach-Object { "Data[@Name='ParentProcessName']='$_'" }) -join ' or '
 
     # 同步檢查目前執行中由 vbc.exe / csc.exe 衍生的可疑子程序（NemesIIS 動態編譯入侵鏈）
