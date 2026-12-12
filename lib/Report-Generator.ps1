@@ -1,20 +1,23 @@
 ﻿<#
 函式庫名稱：資安檢查報告產生器
-功能說明：提供每台主機的綜合風險判定、主控台彩色輸出，以及 CSV 與互動式儀表板 HTML 報告匯出功能。
+功能說明：提供每台主機的綜合風險判定（支援中英雙語）、主控台彩色輸出，
+         以及 CSV 與 100% 雙語切換現代化儀表板 HTML 報告匯出功能。
 #>
 
 function Get-HostSummary {
     <#
-    說明：依據單一主機的所有檢查結果，自動計算最高風險等級並產生具體行動建議清單。
+    說明：依據單一主機的所有檢查結果，自動計算最高風險等級並同步產生繁體中文與英文行動建議清單。
     #>
     param(
         [string]$HostName,
         [object[]]$Rows
     )
 
-    $actions  = New-Object System.Collections.Generic.List[string]
-    $level    = 'OK'
-    $headline = '已修補且未發現異常 — 維持定期監控即可'
+    $actions    = New-Object System.Collections.Generic.List[string]
+    $actionsEn  = New-Object System.Collections.Generic.List[string]
+    $level      = 'OK'
+    $headline   = '已修補且未發現異常 — 維持定期監控即可'
+    $headlineEn = 'Patched & No Anomalies Detected — Continue Routine Monitoring'
 
     $iocFail    = @($Rows | Where-Object { $_.Category -in 'IOC', 'w3wp 子程序' -and $_.Status -eq 'FAIL' })
     $osFail     = @($Rows | Where-Object { $_.Category -eq 'OS' -and $_.Status -eq 'FAIL' })
@@ -26,87 +29,137 @@ function Get-HostSummary {
     $wsWarn     = @($Rows | Where-Object { $_.Category -eq 'WebShell' -and $_.Status -eq 'WARN' })
     $mkWarn     = @($Rows | Where-Object { $_.Category -eq 'machineKey' -and $_.Status -eq 'WARN' })
     $no4688     = @($Rows | Where-Object { $_.Category -eq 'w3wp 子程序' -and $_.Item -eq 'Security 4688 歷史' -and $_.Status -eq 'WARN' })
-    $noIisLog   = @($Rows | Where-Object { $_.Category -eq 'Log' -and $_.Item -like 'IIS 請求總數*' -and $_.Value -eq '0' })
+    $noIisLog   = @($Rows | Where-Object { $_.Category -eq 'Log' -and $_.Item -like 'IIS 請求總數*' -and $_.Value -eq '0' -and $_.Status -eq 'WARN' })
     $remoteFail = @($Rows | Where-Object { $_.Category -eq 'Remote' -and $_.Status -eq 'FAIL' })
 
-    # 捕捉未來新增模組所產出的其他未分類高風險失敗與警告項目
     $knownFailCats = @('IOC', 'w3wp 子程序', 'OS', 'Patch', 'RequestFiltering', 'Remote')
     $otherFail     = @($Rows | Where-Object { $_.Status -eq 'FAIL' -and $_.Category -notin $knownFailCats })
     $knownWarnCats = @('Patch', 'WebShell', 'machineKey', 'w3wp 子程序', 'Log', '.NET', 'ASP.NET 元件', 'URL Rewrite', 'Firewall', 'Hardening')
     $otherWarn     = @($Rows | Where-Object { $_.Status -eq 'WARN' -and $_.Category -notin $knownWarnCats })
 
     if ($remoteFail.Count -gt 0) {
-        $level    = 'CRIT'
-        $headline = '無法連線至目標主機 — 請改於本機執行或確認 WinRM 權限'
+        $level      = 'CRIT'
+        $headline   = '無法連線至目標主機 — 請改於本機執行或確認 WinRM 權限'
+        $headlineEn = 'Unable to Connect to Target Host — Run Locally or Verify WinRM Permissions'
         $actions.Add("WinRM 連線失敗：$($remoteFail[0].Note)")
+        $actionsEn.Add("WinRM connection failed: $($remoteFail[0].Note)")
     } elseif ($iocFail.Count -gt 0) {
-        $level    = 'CRIT'
-        $headline = '緊急：疑似已遭入侵！切勿重開機，請立即隔離並保全證據'
+        $level      = 'CRIT'
+        $headline   = '緊急：疑似已遭入侵！切勿重開機，請立即隔離並保全證據'
+        $headlineEn = 'CRITICAL: Suspected Compromise! Do NOT Reboot — Isolate & Preserve Evidence Immediately'
         $actions.Add('【最高優先】切勿重開機或刪除檔案！立即斷網隔離主機（或封鎖 80/443），保全 IIS 日誌、C:\Windows\Temp\kem_*.txt、Security 事件與記憶體。')
+        $actionsEn.Add('[URGENT] Do NOT reboot or delete files! Isolate the host immediately (or block ports 80/443), and preserve IIS logs, C:\Windows\Temp\kem_*.txt, Security event logs, and memory dump.')
     }
 
     if ($osFail.Count -gt 0) {
-        if ($level -ne 'CRIT') { $level = 'CRIT'; $headline = '極高風險：作業系統已無官方修補，請立即隔離或移入內網' }
+        if ($level -ne 'CRIT') {
+            $level      = 'CRIT'
+            $headline   = '極高風險：作業系統已無官方修補，請立即隔離或移入內網'
+            $headlineEn = 'CRITICAL RISK: End-of-Life OS with No Official Patches — Isolate Immediately'
+        }
         $actions.Add('作業系統為 Server 2012/2012R2 或更舊版本（無官方安全修補），請立即隔離對外存取、前端套用 WAF 規則並規劃升級。')
+        $actionsEn.Add('Operating System is Server 2012/2012 R2 or older (no official security updates). Isolate from public networks, enforce WAF rules, and plan an OS upgrade.')
     }
 
     if ($rebootFail.Count -gt 0) {
-        if ($level -eq 'OK') { $level = 'HIGH'; $headline = '高風險：更新已安裝但尚未重新開機，修補目前尚未生效！' }
-        $actions.Add('【立即執行】已偵測到近期安裝更新，但系統處於「待重新開機」狀態。確認 EDR / WAF 無異常告警後，請儘速安排重開機讓修補生效。')
+        if ($level -eq 'OK') {
+            $level      = 'HIGH'
+            $headline   = '高風險：更新已安裝但尚未重新開機，修補目前尚未生效！'
+            $headlineEn = 'HIGH RISK: Security Updates Installed but Pending Reboot — Patches Not Yet Active!'
+        }
+        $actions.Add('【立即執行】已偵測到近期安裝安全更新，但系統處於「待重新開機」狀態。確認 EDR / WAF 無異常告警後，請儘速安排重開機讓修補生效。')
+        $actionsEn.Add('[ACTION REQUIRED] Recent security updates were detected, but the system is pending a reboot. After verifying no EDR/WAF alerts, reboot as soon as possible to activate the patches.')
     } elseif ($patchFail.Count -gt 0) {
-        if ($level -eq 'OK') { $level = 'HIGH'; $headline = '高風險：尚未安裝目標安全更新，請儘速修補並重開機' }
+        if ($level -eq 'OK') {
+            $level      = 'HIGH'
+            $headline   = '高風險：尚未安裝目標安全更新，請儘速修補並重開機'
+            $headlineEn = 'HIGH RISK: Required Security Updates Missing — Patch & Reboot Immediately'
+        }
         $missItems = ($patchFail | ForEach-Object { $_.Item }) -join '、'
         $actions.Add("【立即執行】尚未偵測到修補（$missItems）。請依本機 OS 版本安裝對應 .NET Framework 安全更新與 Windows 累積更新，完成後重新開機。")
+        $actionsEn.Add("[ACTION REQUIRED] Missing security updates detected ($($patchFail.Count) item(s)). Install the corresponding .NET Framework security updates and Windows cumulative updates per MSRC, then reboot.")
     } elseif ($patchWarn.Count -gt 0) {
-        if ($level -eq 'OK') { $level = 'WARN'; $headline = '需人工確認：偵測到手動更新或舊月份更新，請核對目標 KB' }
+        if ($level -eq 'OK') {
+            $level      = 'WARN'
+            $headline   = '需人工確認：偵測到手動更新或舊月份更新，請核對目標 KB'
+            $headlineEn = 'MANUAL REVIEW: Manual HotFix or Older Patch Detected — Verify Required KBs'
+        }
         $actions.Add('請核對已安裝 HotFix 是否同時包含本機 OS 對應的 .NET 安全更新與 Windows 累積更新，確認後重跑腳本複查。')
+        $actionsEn.Add('Verify whether the installed HotFixes include both the .NET Framework security update and Windows cumulative update for this OS version, then re-run the check.')
     } elseif ($rebootWarn.Count -gt 0) {
-        if ($level -eq 'OK') { $level = 'WARN'; $headline = '提醒：系統有待重新開機旗標，請確認更新已生效' }
+        if ($level -eq 'OK') {
+            $level      = 'WARN'
+            $headline   = '提醒：系統有待重新開機旗標，請確認更新已生效'
+            $headlineEn = 'NOTICE: System Pending Reboot Flag Detected — Confirm Updates Are Active'
+        }
         $actions.Add('系統處於「待重新開機」狀態，建議擇時重新開機以確保所有系統更新生效。')
+        $actionsEn.Add('The system has a pending reboot flag. Schedule a reboot to ensure all system updates take effect.')
     }
 
     if ($otherFail.Count -gt 0) {
-        if ($level -in 'OK', 'WARN') { $level = 'HIGH'; $headline = "高風險：偵測到 $($otherFail.Count) 項其他漏洞或設定高風險異常" }
+        if ($level -in 'OK', 'WARN') {
+            $level      = 'HIGH'
+            $headline   = "高風險：偵測到 $($otherFail.Count) 項其他漏洞或設定高風險異常"
+            $headlineEn = "HIGH RISK: $($otherFail.Count) Additional Critical Vulnerability or Misconfiguration Detected"
+        }
         $otherNames = ($otherFail | ForEach-Object { "[$($_.Category)] $($_.Item)" } | Select-Object -First 5) -join '、'
         $actions.Add("【立即處理】其他檢查模組回報高風險項目：$otherNames，請參閱下方明細表並依建議修補。")
+        $actionsEn.Add("[IMMEDIATE ACTION] Additional high-risk findings reported ($($otherFail.Count) item(s)). Review the FAIL items in the table below and apply remediation.")
     }
 
     if ($rfFail.Count -gt 0) {
-        if ($level -eq 'OK') { $level = 'WARN'; $headline = '中度風險：線上站台設定較寬鬆，建議調整 IIS 過濾設定' }
+        if ($level -eq 'OK') {
+            $level      = 'WARN'
+            $headline   = '中度風險：線上站台設定較寬鬆，建議調整 IIS 過濾設定'
+            $headlineEn = 'MEDIUM RISK: Permissive IIS Request Filtering Settings Detected'
+        }
         $sites = ($rfFail | ForEach-Object { $_.Item -replace '\s*allowDoubleEscaping$', '' }) -join '、'
         $actions.Add("【建議調整】線上站台 $sites 開啟了 allowDoubleEscaping=True（允許雙重編碼穿透），請與開發團隊評估於測試環境改為 False。")
+        $actionsEn.Add("[RECOMMENDED] Active IIS site(s) ($sites) have allowDoubleEscaping=True enabled. Coordinate with developers to set it to False after testing.")
     }
 
     if ($wsWarn.Count -gt 0) {
         $actions.Add("【人工複查】站台目錄近來有 $($wsWarn.Count) 個新增／修改的可執行網頁檔，請核對是否為正常部署作業。")
+        $actionsEn.Add("[MANUAL REVIEW] $($wsWarn.Count) recently created/modified executable web file(s) found under IIS site directories. Verify if they belong to authorized deployments.")
     }
 
     if ($no4688.Count -gt 0 -or $noIisLog.Count -gt 0) {
-        $gaps = @()
-        if ($no4688.Count -gt 0) { $gaps += '未啟用 Security 4688 程序建立稽核' }
-        if ($noIisLog.Count -gt 0) { $gaps += '近期間 IIS 存取日誌為 0' }
+        $gaps   = @()
+        $gapsEn = @()
+        if ($no4688.Count -gt 0)   { $gaps += '未啟用 Security 4688 程序建立稽核'; $gapsEn += 'Security 4688 process creation auditing disabled' }
+        if ($noIisLog.Count -gt 0) { $gaps += '近期間 IIS 存取日誌為 0';             $gapsEn += 'Zero recent IIS access logs' }
         $actions.Add("【回溯提醒】本機缺少歷史證據（$($gaps -join '、')），請同步向 EDR 中控台與前端 WAF 確認近期是否有異常告警。")
+        $actionsEn.Add("[FORENSIC GAP] Missing historical telemetry ($($gapsEn -join '; ')). Check EDR console and WAF logs for recent suspicious alerts.")
     }
 
     if ($mkWarn.Count -gt 0) {
         $actions.Add('【善後強化】偵測到 web.config 明確寫死 machineKey，完成修補並確認無入侵後建議更換新金鑰（多節點須同步）。')
+        $actionsEn.Add('[HARDENING] Explicit machineKey found in web.config. Rotate keys across all cluster nodes after patching and confirming no compromise.')
     }
 
     if ($otherWarn.Count -gt 0) {
-        if ($level -eq 'OK') { $level = 'WARN'; $headline = "需人工複查：偵測到 $($otherWarn.Count) 項安全提醒或建議強化項目" }
+        if ($level -eq 'OK') {
+            $level      = 'WARN'
+            $headline   = "需人工複查：偵測到 $($otherWarn.Count) 項安全提醒或建議強化項目"
+            $headlineEn = "REVIEW NEEDED: $($otherWarn.Count) Security Warning(s) or Hardening Recommendations"
+        }
         $owNames = ($otherWarn | ForEach-Object { "[$($_.Category)] $($_.Item)" } | Select-Object -First 5) -join '、'
         $actions.Add("【安全提醒】其他檢查模組回報提醒項目：$owNames，請參閱明細表評估修補或強化。")
+        $actionsEn.Add("[SECURITY NOTICE] $($otherWarn.Count) warning item(s) reported by additional modules. Review the WARN rows in the table below.")
     }
 
     if ($actions.Count -eq 0) {
         $actions.Add('本機安全修補與關鍵安全項目皆正常，未發現入侵跡象，維持例行監控即可。')
+        $actionsEn.Add('Security patches and baseline controls look healthy with no indicators of compromise detected. Continue routine monitoring.')
     }
 
     return [pscustomobject]@{
-        Computer = $HostName
-        Level    = $level
-        Headline = $headline
-        Actions  = $actions
+        Computer   = $HostName
+        Level      = $level
+        Headline   = $headline
+        HeadlineEn = $headlineEn
+        Actions    = $actions
+        ActionsEn  = $actionsEn
     }
 }
 
@@ -152,7 +205,7 @@ function Write-ConsoleReport {
 
 function Export-SecurityReport {
     <#
-    說明：將檢查結果匯出為 UTF-8 編碼的 CSV 與現代化儀表板互動式 HTML 報告檔案。
+    說明：將檢查結果匯出為 UTF-8 編碼的 CSV 與 100% 雙語切換現代化儀表板 HTML 報告檔案。
     #>
     param(
         [object[]]$Results,
@@ -161,7 +214,7 @@ function Export-SecurityReport {
         [datetime]$PatchDate,
         [datetime]$Since,
         [int]$LogDays,
-        [string]$ToolVersion = '2.3.0',
+        [string]$ToolVersion = '2.3.1',
         [string]$RunMode = '未知',
         [string[]]$LoadedModules = @(),
         [string]$DefaultLang = 'zh'
@@ -171,10 +224,9 @@ function Export-SecurityReport {
         New-Item -ItemType Directory -Path $OutputDir -Force | Out-Null
     }
 
-    $stamp = Get-Date -Format 'yyyyMMdd_HHmm'
+    $stamp  = Get-Date -Format 'yyyyMMdd_HHmm'
     $nowStr = Get-Date -Format 'yyyy-MM-dd HH:mm'
 
-    # 依掃描到的主機名稱自動組合檔名前綴，方便資料夾內排序整理
     $hostNames = @($Results | Select-Object -ExpandProperty Computer -Unique | Where-Object { $_ })
     if ($hostNames.Count -eq 0) {
         $hostTag = $env:COMPUTERNAME
@@ -190,18 +242,18 @@ function Export-SecurityReport {
 
     $Results | Export-Csv -Path $csv -NoTypeInformation -Encoding UTF8
 
-    # 計算整體 KPI 數據與安全健康分數（0~100）
-    $totalCnt = $Results.Count
-    $failCnt  = @($Results | Where-Object Status -eq 'FAIL').Count
-    $warnCnt  = @($Results | Where-Object Status -eq 'WARN').Count
-    $okCnt    = @($Results | Where-Object Status -eq 'OK').Count
-    $fwCnt    = $failCnt + $warnCnt
-    $score    = [math]::Max(0, [math]::Min(100, 100 - ($failCnt * 20) - ($warnCnt * 5)))
-    $scoreCls = if ($failCnt -gt 0 -or $score -lt 60) { 'crit' } elseif ($warnCnt -gt 0 -or $score -lt 85) { 'warn' } else { 'ok' }
+    $totalCnt   = $Results.Count
+    $failCnt    = @($Results | Where-Object Status -eq 'FAIL').Count
+    $warnCnt    = @($Results | Where-Object Status -eq 'WARN').Count
+    $okCnt      = @($Results | Where-Object Status -eq 'OK').Count
+    $fwCnt      = $failCnt + $warnCnt
+    $score      = [math]::Max(0, [math]::Min(100, 100 - ($failCnt * 20) - ($warnCnt * 5)))
+    $scoreCls   = if ($failCnt -gt 0 -or $score -lt 60) { 'crit' } elseif ($warnCnt -gt 0 -or $score -lt 85) { 'warn' } else { 'ok' }
     $scoreLbl   = if ($failCnt -gt 0) { '高風險' } elseif ($warnCnt -gt 0) { '需複查' } else { '良好' }
     $scoreLblEn = if ($failCnt -gt 0) { 'High Risk' } elseif ($warnCnt -gt 0) { 'Review Needed' } else { 'Good' }
+    $runModeEn  = if ($RunMode -match '線上') { 'Online GitHub Mode' } else { 'Offline Local Mode' }
 
-    # 組合繁體中文與英文兩份純文字回報摘要（依目前語系切換自動複製對應語言）
+    # 組合繁體中文與純英文兩份回報摘要
     $clipLines = New-Object System.Collections.Generic.List[string]
     $clipLines.Add("【SecCheck-Toolkit 資安檢查摘要】(v$ToolVersion)")
     $clipLines.Add("掃描時間：$nowStr | 模式：$RunMode")
@@ -210,25 +262,19 @@ function Export-SecurityReport {
         $clipLines.Add("")
         $clipLines.Add("■ 主機：$($s.Computer) — $($s.Headline)")
         $i = 1
-        foreach ($a in $s.Actions) {
-            $clipLines.Add("  $i. $a")
-            $i++
-        }
+        foreach ($a in $s.Actions) { $clipLines.Add("  $i. $a"); $i++ }
     }
     $clipTextEnc = [System.Net.WebUtility]::HtmlEncode(($clipLines -join "`n"))
 
     $clipEnLines = New-Object System.Collections.Generic.List[string]
     $clipEnLines.Add("[SecCheck-Toolkit Security Audit Summary] (v$ToolVersion)")
-    $clipEnLines.Add("Scan Time: $nowStr | Mode: $RunMode")
+    $clipEnLines.Add("Scan Time: $nowStr | Mode: $runModeEn")
     $clipEnLines.Add("Summary: Health Score $score/100 ($scoreLblEn) | FAIL $failCnt / WARN $warnCnt / OK $okCnt / Total $totalCnt")
     foreach ($s in $Summaries) {
         $clipEnLines.Add("")
-        $clipEnLines.Add("* Host: $($s.Computer) (Level: $($s.Level)) — $($s.Headline)")
+        $clipEnLines.Add("* Host: $($s.Computer) ($($s.Level)) — $($s.HeadlineEn)")
         $i = 1
-        foreach ($a in $s.Actions) {
-            $clipEnLines.Add("  $i. $a")
-            $i++
-        }
+        foreach ($a in $s.ActionsEn) { $clipEnLines.Add("  $i. $a"); $i++ }
     }
     $clipEnEnc = [System.Net.WebUtility]::HtmlEncode(($clipEnLines -join "`n"))
 
@@ -306,6 +352,10 @@ details.guide-wrap summary{cursor:pointer;font-weight:700;color:var(--navy);padd
 .guide code{background:#eef2f5;padding:1px 5px;border-radius:4px;font-family:Consolas,monospace;font-size:12px}
 .tag-red{display:inline-block;padding:1px 6px;border-radius:4px;background:var(--red-bg);color:var(--red);font-weight:700;font-size:12px}
 .tag-yel{display:inline-block;padding:1px 6px;border-radius:4px;background:var(--amber-bg);color:#b45309;font-weight:700;font-size:12px}
+.lang-en{display:none}
+body.is-en .lang-zh{display:none}
+body.is-en .lang-en{display:block}
+body.is-en span.lang-en{display:inline}
 @media print{
   body{background:#fff;padding:0;font-size:11.5px}
   .header-actions,.toolbar,.mod-wrap{display:none!important}
@@ -316,18 +366,19 @@ details.guide-wrap summary{cursor:pointer;font-weight:700;color:var(--navy);padd
 </style>
 '@
 
-    # 建立模組膠囊標籤 HTML
-    $modBadgesHtml = ($LoadedModules | ForEach-Object { "<span class='mod-badge'>$([System.Net.WebUtility]::HtmlEncode($_))</span>" }) -join ''
+    $modBadgesHtml = ($LoadedModules | ForEach-Object { "<span class='mod-badge tr-cell'>$([System.Net.WebUtility]::HtmlEncode($_))</span>" }) -join ''
 
-    # 建立綜合行動建議卡片 HTML
+    # 雙語行動建議卡片（切換語系時完整無縫切換）
     $actionCardsHtml = ($Summaries | ForEach-Object {
-        $encHost = [System.Net.WebUtility]::HtmlEncode($_.Computer)
-        $encHead = [System.Net.WebUtility]::HtmlEncode($_.Headline)
-        $lis = ($_.Actions | ForEach-Object { "<li>$([System.Net.WebUtility]::HtmlEncode($_))</li>" }) -join ''
-        "<div class='action-card $($_.Level)'><h3>$encHost — $encHead</h3><ol>$lis</ol></div>"
+        $encHost   = [System.Net.WebUtility]::HtmlEncode($_.Computer)
+        $encHeadZh = [System.Net.WebUtility]::HtmlEncode($_.Headline)
+        $encHeadEn = [System.Net.WebUtility]::HtmlEncode($_.HeadlineEn)
+        $lisZh = ($_.Actions   | ForEach-Object { "<li>$([System.Net.WebUtility]::HtmlEncode($_))</li>" }) -join ''
+        $lisEn = ($_.ActionsEn | ForEach-Object { "<li>$([System.Net.WebUtility]::HtmlEncode($_))</li>" }) -join ''
+        "<div class='action-card $($_.Level)'><div class='lang-zh'><h3>$encHost — $encHeadZh</h3><ol>$lisZh</ol></div><div class='lang-en'><h3>$encHost — $encHeadEn</h3><ol>$lisEn</ol></div></div>"
     }) -join ''
 
-    # 手動組裝結構化表格列（中文表頭、主機不折行、多筆清單自動斷行、Status 膠囊標籤）
+    # 手動組裝結構化表格列（中文表頭、主機不折行、多筆清單自動斷行、Status 膠囊標籤、加上 tr-cell 支援完整英語化）
     $sbRows = New-Object System.Text.StringBuilder
     $rowIdx = 0
     foreach ($r in $Results) {
@@ -336,63 +387,72 @@ details.guide-wrap summary{cursor:pointer;font-weight:700;color:var(--navy);padd
         $c = [System.Net.WebUtility]::HtmlEncode([string]$r.Category)
         $i = [System.Net.WebUtility]::HtmlEncode([string]$r.Item)
         $vRaw = [System.Net.WebUtility]::HtmlEncode([string]$r.Value)
-        # 將以分號區隔的多筆清單與總數前綴自動斷行，提升報表閱讀清晰度
         $v = $vRaw -replace '\s*;\s*', '<br/>'
         $v = $v -replace '(共\s*\d+\s*[個份筆項][^：]*：)', '$1<br/>'
         $v = $v -replace '(HotFix：)', '$1<br/>'
         $v = $v -replace "`r?`n", '<br/>'
         $s = [System.Net.WebUtility]::HtmlEncode([string]$r.Status)
         $n = [System.Net.WebUtility]::HtmlEncode([string]$r.Note) -replace "`r?`n", '<br/>'
-        [void]$sbRows.AppendLine("<tr data-idx='$rowIdx' data-host='$h' data-cat='$c' data-status='$s'><td class='col-host'>$h</td><td class='col-cat'>$c</td><td class='col-item'>$i</td><td class='col-val'>$v</td><td class='col-status'><span class='badge $s'>$s</span></td><td class='col-note'>$n</td></tr>")
+        [void]$sbRows.AppendLine("<tr data-idx='$rowIdx' data-host='$h' data-cat='$c' data-status='$s'><td class='col-host'>$h</td><td class='col-cat tr-cell'>$c</td><td class='col-item tr-cell'>$i</td><td class='col-val tr-cell'>$v</td><td class='col-status'><span class='badge $s'>$s</span></td><td class='col-note tr-cell'>$n</td></tr>")
     }
 
     $guide = @'
 <details class="guide-wrap">
 <summary data-i18n="guideSummary">點擊展開：完整通用修補與緩解參考指引（含 CVE-2026-105519 / NemesIIS / iis2bleed / Exchange / Entra Connect）</summary>
-<div class="guide">
+<div class="guide lang-zh">
 <h3>建議更新與處置指引（NemesIIS / iis2bleed / CVE-2026-105519 及 Windows 伺服器強化）</h3>
-
 <h4>一、優先確認是否已遭入侵（對應 <span class="tag-red">FAIL</span>：IOC、w3wp / vbc 子程序、異常 WebShell）</h4>
 <ol>
   <li><b>切勿直接重開機或刪除檔案</b>，避免清除記憶體與暫存區跡證。</li>
   <li>立即將受影響主機<b>斷網隔離</b>（或封鎖對外 80/443 連線）。</li>
   <li>保全 IIS 存取日誌（<code>C:\inetpub\logs\LogFiles</code>）、<code>C:\Windows\Temp\kem_*.txt</code>、Windows Security 事件紀錄與記憶體傾印，交由資安人員調查後再行復原。</li>
 </ol>
-
 <h4>二、正式修補與更新步驟（對應 <span class="tag-red">FAIL</span> / <span class="tag-yel">WARN</span>：Patch、CVE、OS）</h4>
 <ol>
   <li><b>風險排序</b>：對外暴露且啟用 IIS + 傳統 ASP.NET 的主機最優先，內部網站次之。</li>
-  <li><b>安裝對應月份官方安全更新</b>（請依各主機作業系統與 .NET 版本對應 MSRC 清單，<b>切勿將單一 KB 套用於所有主機</b>）：
+  <li><b>安裝對應月份官方安全更新</b>（請依各主機作業系統與 .NET 版本對應 MSRC 清單）：
     <ul>
-      <li><b>CVE-2026-105519 (12/10 緊急頻外更新)</b>：安裝 <code>2026-12-10</code> 緊急頻外更新（Server 2025: <code>KB5143580</code>、Server 2022: <code>KB5143584</code>、Server 2019: <code>KB5143582</code>、Server 2016: <code>KB5143581</code>），修補 IIS 路徑等價存取繞過與 RCE。</li>
+      <li><b>CVE-2026-105519 (12/10 緊急頻外更新)</b>：Server 2025 <code>KB5143580</code>、Server 2022 <code>KB5143584</code>、Server 2019 <code>KB5143582</code>、Server 2016 <code>KB5143581</code>。</li>
       <li><b>NemesIIS (CVE-2026-142748)</b>：安裝 <code>.NET Framework</code> 安全更新。</li>
       <li><b>iis2bleed (CVE-2026-145705)</b>：安裝 <code>Windows 累積更新</code>（修補 HTTP.sys）。</li>
-      <li><b>Exchange Server (CVE-2026-145693) / Entra Connect (CVE-2026-20961)</b>：若偵測到本機部署，請立即套用微軟緊急緩解規則或升級至最新修補版本。</li>
-      <li>離線環境可下載對應 <code>.msu</code> 後執行 <code>wusa.exe &lt;檔名&gt;.msu /quiet /norestart</code> 安裝。</li>
+      <li><b>Exchange Server (CVE-2026-145693) / Entra Connect (CVE-2026-20961)</b>：套用微軟緊急緩解規則或升級至最新修補版本。</li>
     </ul>
   </li>
-  <li><b>務必重新開機</b>：安裝完畢後安排重新啟動，並重跑本工具確認「待重新開機 = 否」且 Patch 狀態為 OK。</li>
-  <li><b>Windows Server 2012 / 2012 R2</b>：已終止支援且無官方修補，建議立即移入內網隔離、改由前端 WAF 嚴格保護，或儘速停用／升級。</li>
+  <li><b>務必重新開機</b>：安裝完畢後重新啟動並重跑本工具複查。</li>
 </ol>
-
-<h4>三、無法立即修補時的暫時緩解措施（不能取代正式更新）</h4>
+<h4>三、無法立即修補時的暫時緩解與善後強化</h4>
 <ul>
-  <li><b>WAF / IPS 虛擬修補</b>：立即啟用前端 WAF / IPS 防護規則（上線前先測試誤判）。若環境有部署趨勢科技產品，請確認以下規則已更新並套用：
+  <li><b>WAF / IPS 虛擬修補</b>：啟用前端 WAF / IPS 防護規則（趨勢科技 TippingPoint <code>Filter 48462</code>、NDR <code>Rule 6163</code>）。</li>
+  <li><b>更換金鑰（machineKey）</b>：修補並確認無入侵後更換 <code>web.config</code> 的 <code>machineKey</code>。</li>
+  <li><b>強化稽核紀錄</b>：透過 GPO 開啟「稽核程序建立 (4688)」與「包含命令列」。</li>
+</ul>
+</div>
+<div class="guide lang-en">
+<h3>Remediation & Mitigation Reference Guide (NemesIIS / iis2bleed / CVE-2026-105519 & Windows Hardening)</h3>
+<h4>1. Triage Suspected Compromise First (<span class="tag-red">FAIL</span>: IOC, w3wp/vbc Child Processes, WebShell)</h4>
+<ol>
+  <li><b>Do NOT reboot or delete files</b> to preserve volatile memory and temporary forensic artifacts.</li>
+  <li><b>Isolate affected hosts</b> immediately from the network (or block inbound ports 80/443).</li>
+  <li>Preserve IIS logs (<code>C:\inetpub\logs\LogFiles</code>), <code>C:\Windows\Temp\kem_*.txt</code>, Windows Security event logs, and memory dumps for incident response.</li>
+</ol>
+<h4>2. Official Security Patching (<span class="tag-red">FAIL</span> / <span class="tag-yel">WARN</span>: Patch, CVE, OS)</h4>
+<ol>
+  <li><b>Prioritization</b>: Internet-facing IIS servers running classic ASP.NET first, followed by internal servers.</li>
+  <li><b>Install Official Security Updates</b> (match exact KB per OS and .NET version via MSRC):
     <ul>
-      <li><b>TrendAI Vision One TippingPoint</b>：<code>Filter 48462</code>（HTTP: Microsoft .NET Framework Directory Traversal Vulnerability）</li>
-      <li><b>TrendAI Vision One NDR（原 Deep Discovery Inspector）</b>：<code>Rule 6163</code>（CVE-2026-142748_HTTP_ASPNET_RCE_EXPLOIT_REQUEST）</li>
+      <li><b>CVE-2026-105519 (12/10 Out-of-Band Update)</b>: Server 2025 <code>KB5143580</code>, Server 2022 <code>KB5143584</code>, Server 2019 <code>KB5143582</code>, Server 2016 <code>KB5143581</code>.</li>
+      <li><b>NemesIIS (CVE-2026-142748)</b>: Install <code>.NET Framework</code> security updates.</li>
+      <li><b>iis2bleed (CVE-2026-145705)</b>: Install <code>Windows Cumulative Updates</code> (patches HTTP.sys).</li>
+      <li><b>Exchange Server (CVE-2026-145693) / Entra Connect (CVE-2026-20961)</b>: Apply Microsoft emergency mitigations or upgrade to patched releases.</li>
     </ul>
   </li>
-  <li><b>防火牆限制來源（Firewall 亮 <span class="tag-yel">WARN</span>）</b>：若前端已有 WAF／反向代理，請將 Windows 防火牆 80/443 入站規則限縮為僅允許 WAF／代理 IP，避免直連繞過。</li>
-  <li><b>移除未使用的 ASP.NET 元件</b>：若確認站台僅為靜態頁、PHP 或純 ASP.NET Core / .NET 5+，可執行 <code>Uninstall-WindowsFeature Web-Asp-Net, Web-Asp-Net45</code> 降低暴露面。</li>
-  <li><b>IIS 與組態強化</b>：確認 Request Filtering 的 <code>allowDoubleEscaping = False</code>；經測試後關閉 <code>Switch.System.IO.UseLegacyPathHandling=true</code>，並將 <code>&lt;httpRuntime targetFramework&gt;</code> 調整至 <code>4.6.2</code> 以上。</li>
-  <li><b>HTTP.sys 暫時緩解（僅對 iis2bleed 有效）</b>：若暫時無法安裝 Windows 累積更新，可於機碼 <code>HKLM\SYSTEM\CurrentControlSet\Services\HTTP\Parameters</code> 將 <code>EnableHttp2Tls</code>、<code>EnableHttp2Cleartext</code>、<code>EnableHttp3</code> 設為 <code>0</code> 並重開機（注意會影響 gRPC／HTTP2 服務，且<b>無法緩解 NemesIIS</b>）。</li>
-</ul>
-
-<h4>四、修補後的善後與監控強化</h4>
+  <li><b>Reboot Required</b>: Restart servers after patching and re-run SecCheck-Toolkit to verify.</li>
+</ol>
+<h4>3. Temporary Mitigations & Post-Patch Hardening</h4>
 <ul>
-  <li><b>更換金鑰（machineKey 亮 <span class="tag-yel">WARN</span>）</b>：若主機在修補前曾對外暴露，完成修補與調查後請更換 <code>web.config</code> 中的 <code>machineKey</code>（多節點叢集須同步更換為一致金鑰）。</li>
-  <li><b>強化稽核紀錄（4688 亮 <span class="tag-yel">WARN</span>）</b>：建議透過 GPO 開啟「稽核程序建立」與「在程序建立事件中包含命令列」，以利日後威脅獵捕與事件回溯。</li>
+  <li><b>WAF / IPS Virtual Patching</b>: Enable WAF/IPS rules (e.g., Trend Micro TippingPoint <code>Filter 48462</code>, NDR <code>Rule 6163</code>).</li>
+  <li><b>Rotate machineKey</b>: Rotate explicit <code>machineKey</code> values in <code>web.config</code> across all nodes after confirming no compromise.</li>
+  <li><b>Enable Process Auditing</b>: Enable Windows Security Event 4688 with command-line logging via GPO.</li>
 </ul>
 </div>
 </details>
@@ -408,6 +468,7 @@ var I18N = {
   zh: {
     title: 'SecCheck-Toolkit 資安漏洞檢查報告 (v__VER__)',
     lblTime: '產生時間：', lblMode: '執行模式：', lblPatch: '更新基準日：', lblSince: '異動基準日：', lblDays: '紀錄天數：', daysUnit: ' 天',
+    modeText: '__MODE_ZH__',
     btnCopy: '複製回報摘要', btnCopied: '✓ 已複製摘要！', btnPrint: '列印 / 匯出 PDF', btnLang: '🌐 English',
     kpiScore: '安全健康評分', kpiScoreHint: '整體評估：__SCORE_ZH__',
     kpiFail: 'FAIL 嚴重異常', kpiFailHint: '建議優先立即處置',
@@ -426,6 +487,7 @@ var I18N = {
   en: {
     title: 'SecCheck-Toolkit Security Vulnerability Report (v__VER__)',
     lblTime: 'Generated: ', lblMode: 'Mode: ', lblPatch: 'Patch Baseline: ', lblSince: 'File Change Since: ', lblDays: 'Log Window: ', daysUnit: ' days',
+    modeText: '__MODE_EN__',
     btnCopy: 'Copy Summary', btnCopied: '✓ Summary Copied!', btnPrint: 'Print / Export PDF', btnLang: '🌐 繁體中文',
     kpiScore: 'Security Health Score', kpiScoreHint: 'Status: __SCORE_EN__',
     kpiFail: 'Critical (FAIL)', kpiFailHint: 'Immediate remediation required',
@@ -443,11 +505,134 @@ var I18N = {
   }
 };
 
+// 全內容中轉英對照規則（依長句優先替換，保留動態日期、版本號與 <br/> 斷行）
+var TR_RULES = [
+  // 模組名稱
+  ['作業系統與端點防護檢查', 'OS & Endpoint Protection Check'],
+  ['.NET Framework 與 Windows 安全更新檢查', '.NET Framework & Windows Security Updates'],
+  ['HTTP.sys (iis2bleed) 緩解設定檢查', 'HTTP.sys (iis2bleed) Mitigation Check'],
+  ['IIS 元件、組態、防火牆與金鑰強化檢查', 'IIS Components, Config, Firewall & Hardening'],
+  ['IIS / HTTPERR 日誌與疑似 Web Shell 檢查', 'IIS / HTTPERR Logs & WebShell Check'],
+  ['w3wp 與動態編譯器子程序及入侵指標 (IOC) 檢查', 'w3wp/Compiler Child Processes & IOC Check'],
+  ['CVE-2026-105519 (IIS 12/10 緊急頻外更新) 檢查', 'CVE-2026-105519 (12/10 IIS OoB Update) Check'],
+  ['Exchange Server (CVE-2026-145693) 與 Entra Connect (CVE-2026-20961) 檢查', 'Exchange Server (CVE-2026-145693) & Entra Connect (CVE-2026-20961)'],
+  ['Windows 伺服器高風險暴露面與安全基線檢查', 'Windows Server Exposure & Security Baseline'],
+  // 類別與檢查項目
+  ['ASP.NET 元件', 'ASP.NET Role'],
+  ['w3wp 子程序', 'w3wp Child Proc'],
+  ['作業系統', 'Operating System'],
+  ['上次開機時間', 'Last Boot Time'],
+  ['檢查執行帳號', 'Execution Account'],
+  ['端點防護服務', 'Endpoint Protection (EDR/AV)'],
+  ['Windows Update 歷史 (WUA)', 'Windows Update History (WUA)'],
+  ['Windows 安全/累積更新', 'Windows Security/Cumulative Update'],
+  ['Windows 累積更新', 'Windows Cumulative Update'],
+  ['.NET Framework 更新', '.NET Framework Update'],
+  ['.NET 更新', '.NET Update'],
+  ['HotFix 備援', 'HotFix Fallback'],
+  ['指定 KB ', 'Required KB '],
+  ['待重新開機', 'Pending Reboot'],
+  ['12/10 IIS 緊急頻外更新', '12/10 IIS Emergency OoB Update'],
+  ['ASP.NET Forms 驗證組態', 'ASP.NET Forms Auth Config'],
+  ['地端 Exchange Server', 'On-Premises Exchange Server'],
+  ['SMBv1 協定', 'SMBv1 Protocol'],
+  ['遠端桌面 (RDP / NLA)', 'Remote Desktop (RDP / NLA)'],
+  ['防火牆 RDP 3389 來源限制', 'Firewall RDP 3389 Source Restriction'],
+  ['過時加密協定 (SCHANNEL)', 'Legacy Protocols (SCHANNEL)'],
+  ['本機 Administrators 成員', 'Local Administrators Members'],
+  ['kem_*.txt 落地檔', 'kem_*.txt Dropped Files'],
+  ['明確設定 machineKey', 'Explicit machineKey'],
+  ['角色服務', 'Role Service'],
+  ['IIS 請求總數', 'Total IIS Requests'],
+  ['HTTP 500 數量', 'HTTP 500 Count'],
+  ['異常編碼 URI 筆數', 'Suspicious Encoded URIs'],
+  ['HTTPERR 筆數', 'HTTPERR Count'],
+  ['近期新增/修改檔案', 'Recently Modified Web Files'],
+  ['目前執行中', 'Currently Running'],
+  ['Security 4688 歷史', 'Security 4688 History'],
+  ['4688 歷史', '4688 History'],
+  ['Sysmon 歷史', 'Sysmon History'],
+  ['4688 命令列', '4688 CommandLine'],
+  ['Sysmon 命令列', 'Sysmon CommandLine'],
+  ['執行中程序命令列', 'Live Process CommandLine'],
+  ['WinRM 連線', 'WinRM Connection'],
+  // 常見完整備註與數值片語
+  ['建議同步檢視中控台是否有近期異常告警', 'Verify recent alerts in your EDR/AV management console'],
+  ['請確認本機是否已部署端點防護', 'Verify whether endpoint protection is deployed on this host'],
+  ['未偵測到常見執行中 EDR/AV 服務', 'No common running EDR/AV services detected'],
+  ['NemesIIS 核心修補檔案；重開機後若修改時間於基準日後即代表檔案已更新', 'Core NemesIIS patch binary; modified date after baseline indicates file is updated'],
+  ['已安裝近期安全更新但尚未重新開機，修補目前尚未生效！請儘速安排重開機', 'Recent security updates installed but pending reboot — patches are NOT active yet! Reboot ASAP'],
+  ['系統有待重新開機旗標，建議擇時重開機確保變更生效', 'Pending reboot flag detected; schedule a reboot to apply pending changes'],
+  ['若為手動安裝 .msu，請比對 MSRC 清單確認是否含目標累積更新', 'If installed manually via .msu, verify against MSRC for the target cumulative update'],
+  ['若為手動安裝 .msu，請比對 MSRC 清單確認是否含目標 .NET 修補', 'If installed manually via .msu, verify against MSRC for the target .NET update'],
+  ['若尚未修補 iis2bleed，可暫設為 0 並重開機 (影響 gRPC/HTTP2 服務；不能修補 NemesIIS)', 'Temporary iis2bleed mitigation: set to 0 & reboot if unpatched (impacts gRPC/HTTP2; does not mitigate NemesIIS)'],
+  ['未安裝 IIS，NemesIIS 不適用；仍建議安裝最新系統安全更新', 'IIS not installed (NemesIIS N/A); still recommended to install latest OS security updates'],
+  ['請依本機 OS 版本核對 MSRC 2026-12-10 緊急頻外更新（CVE-2026-105519）', 'Verify MSRC 2026-12-10 Out-of-Band update (CVE-2026-105519) for this OS version'],
+  ['已完成 CVE-2026-105519 修補', 'CVE-2026-105519 patch verified'],
+  ['SMBv1 為勒索軟體橫向移動主要跳板，建議立即停用', 'SMBv1 is a major ransomware lateral movement vector; disable immediately'],
+  ['請定期核對是否有不明或未授權之高權限帳號', 'Periodically audit for unauthorized privileged accounts'],
+  ['建議將 3389 入站規則限縮為僅允許管理網段或 VPN/堡壘機 IP', 'Restrict inbound port 3389 to management subnets or VPN/bastion IPs only'],
+  ['建議停用 SSL 3.0 / TLS 1.0 / TLS 1.1，僅保留 TLS 1.2 / 1.3', 'Disable SSL 3.0 / TLS 1.0 / TLS 1.1 and retain TLS 1.2 / 1.3 only'],
+  ['WUA 無紀錄，但近期有手動安裝 HotFix：', 'No WUA record, but recent HotFix detected:'],
+  ['無法讀取，改以 HotFix 備援', 'Unreadable, falling back to HotFix'],
+  ['未設定(系統預設)', 'Not Set (OS Default)'],
+  ['C:\\Windows\\Temp 未發現', 'Not found in C:\\Windows\\Temp'],
+  ['未發現明確啟用之弱協定', 'No explicitly enabled weak protocols found'],
+  ['（非預設 Server 對照清單）', ' (Not in default Server KB map)'],
+  ['RDP 已關閉', 'RDP Disabled'],
+  ['RDP 已啟用且已強制 NLA', 'RDP Enabled with NLA Enforced'],
+  ['RDP 已啟用但未啟用 NLA', 'RDP Enabled without NLA'],
+  ['對任意 IP (Any) 開放', 'Open to Any IP'],
+  ['無可疑子程序', 'No suspicious child processes'],
+  ['未發現特徵字串', 'No IOC signatures found'],
+  ['未安裝', 'Not Installed'],
+  ['已安裝', 'Installed'],
+  ['已停用', 'Disabled'],
+  ['已啟用', 'Enabled'],
+  ['未發現', 'None Found'],
+  ['版本=', 'Version='],
+  ['修改時間=', 'Modified='],
+  ['安全性更新', 'Security Update'],
+  ['累積更新', 'Cumulative Update'],
+  ['專業版', 'Pro'],
+  ['企業版', 'Enterprise'],
+  ['標準版', 'Standard'],
+  ['資料中心版', 'Datacenter'],
+  ['失敗', 'Failed']
+];
+
+function translateHtmlToEn(zhHtml){
+  if (!zhHtml) return zhHtml;
+  var s = zhHtml;
+  // 動態句型正則替換
+  s = s.replace(/屬受影響版本範圍，但已偵測到\s*([0-9-]+)\s*或更新之\s*\.NET\s*安全修補/g, 'Within affected range, but $1 or newer .NET security patch detected');
+  s = s.replace(/4\.6\.2~4\.8\.1 皆受影響，尚未確認安裝\s*([0-9-]+)\s*\.NET\s*安全更新/g, '4.6.2-4.8.1 affected; $1 .NET security update not yet confirmed');
+  s = s.replace(/受影響版本，尚未確認安裝\s*([0-9-]+)\s*\.NET\s*安全更新/g, 'Affected version; $1 .NET security update not yet confirmed');
+  s = s.replace(/\((\d+)\s*項執行中\)/g, '($1 running)');
+  s = s.replace(/共\s*(\d+)\s*個：/g, 'Total $1:');
+  s = s.replace(/共\s*(\d+)\s*份/g, 'Total $1 file(s)');
+  s = s.replace(/共\s*(\d+)\s*筆/g, 'Total $1 record(s)');
+  s = s.replace(/\(近\s*(\d+)\s*天\)/g, '(Last $1 days)');
+  s = s.replace(/\(舊月份\)/g, '(Older Month)');
+  s = s.replace(/\(已停止\)/g, '(Stopped)');
+  for (var i = 0; i < TR_RULES.length; i++){
+    if (s.indexOf(TR_RULES[i][0]) !== -1) {
+      s = s.split(TR_RULES[i][0]).join(TR_RULES[i][1]);
+    }
+  }
+  if (s === '否') s = 'No';
+  if (s === '是') s = 'Yes';
+  if (s === '無') s = 'None';
+  return s;
+}
+
 function applyLang(lang){
   currentLang = (lang === 'en') ? 'en' : 'zh';
   var d = I18N[currentLang];
   document.documentElement.lang = (currentLang === 'en') ? 'en' : 'zh-Hant';
   document.title = d.title;
+  if (currentLang === 'en') { document.body.classList.add('is-en'); } else { document.body.classList.remove('is-en'); }
+
   var els = document.querySelectorAll('[data-i18n]');
   for (var i = 0; i < els.length; i++){
     var k = els[i].getAttribute('data-i18n');
@@ -457,6 +642,17 @@ function applyLang(lang){
   for (var j = 0; j < phs.length; j++){
     var pk = phs[j].getAttribute('data-i18n-ph');
     if (d[pk] !== undefined) phs[j].setAttribute('placeholder', d[pk]);
+  }
+  // 同步切換所有表格儲存格與模組標籤內容
+  var cells = document.querySelectorAll('.tr-cell');
+  for (var c = 0; c < cells.length; c++){
+    var el = cells[c];
+    if (!el.hasAttribute('data-zh-html')) {
+      var zhH = el.innerHTML;
+      el.setAttribute('data-zh-html', zhH);
+      el.setAttribute('data-en-html', translateHtmlToEn(zhH));
+    }
+    el.innerHTML = (currentLang === 'en') ? el.getAttribute('data-en-html') : el.getAttribute('data-zh-html');
   }
   var sortBtn = document.getElementById('riskSortBtn');
   if (sortBtn) sortBtn.textContent = riskSorted ? d.btnSortOn : d.btnSortOff;
@@ -576,8 +772,9 @@ function fallbackCopy(txt, cb){
 }
 </script>
 '@
+
     $safeLang = if ($DefaultLang -eq 'en') { 'en' } else { 'zh' }
-    $scriptJs = $scriptJs.Replace('__DEFAULT_LANG__', $safeLang).Replace('__VER__', $ToolVersion).Replace('__SCORE_ZH__', $scoreLbl).Replace('__SCORE_EN__', $scoreLblEn).Replace('__HOSTCNT__', [string]$hostNames.Count).Replace('__MODCNT__', [string]$LoadedModules.Count).Replace('__TOTAL__', [string]$totalCnt).Replace('__FAIL__', [string]$failCnt).Replace('__FW__', [string]$fwCnt).Replace('__WARN__', [string]$warnCnt).Replace('__OK__', [string]$okCnt)
+    $scriptJs = $scriptJs.Replace('__DEFAULT_LANG__', $safeLang).Replace('__VER__', $ToolVersion).Replace('__MODE_ZH__', $RunMode).Replace('__MODE_EN__', $runModeEn).Replace('__SCORE_ZH__', $scoreLbl).Replace('__SCORE_EN__', $scoreLblEn).Replace('__HOSTCNT__', [string]$hostNames.Count).Replace('__MODCNT__', [string]$LoadedModules.Count).Replace('__TOTAL__', [string]$totalCnt).Replace('__FAIL__', [string]$failCnt).Replace('__FW__', [string]$fwCnt).Replace('__WARN__', [string]$warnCnt).Replace('__OK__', [string]$okCnt)
 
     $encVer  = [System.Net.WebUtility]::HtmlEncode($ToolVersion)
     $encMode = [System.Net.WebUtility]::HtmlEncode($RunMode)
@@ -597,7 +794,7 @@ $css
       <h1 data-i18n="title">SecCheck-Toolkit 資安漏洞檢查報告 (v$encVer)</h1>
       <div class="sub">
         <span><span data-i18n="lblTime">產生時間：</span>$nowStr</span>
-        <span><span data-i18n="lblMode">執行模式：</span>$encMode</span>
+        <span><span data-i18n="lblMode">執行模式：</span><span data-i18n="modeText">$encMode</span></span>
         <span><span data-i18n="lblPatch">更新基準日：</span>$($PatchDate.ToString('yyyy-MM-dd'))</span>
         <span><span data-i18n="lblSince">異動基準日：</span>$($Since.ToString('yyyy-MM-dd'))</span>
         <span><span data-i18n="lblDays">紀錄天數：</span>$LogDays<span data-i18n="daysUnit"> 天</span></span>

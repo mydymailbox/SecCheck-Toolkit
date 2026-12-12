@@ -139,18 +139,25 @@ export_reports() {
     score_lbl="良好"
     score_lbl_en="Good"
     headline="系統安全狀態良好 — 維持定期更新與監控即可"
+    headline_en="System Security Healthy — Continue Routine Updates & Monitoring"
     if [[ "$SECCHECK_FAIL_COUNT" -gt 0 ]]; then
         card_cls="CRIT"
         score_cls="crit"
         score_lbl="高風險"
         score_lbl_en="High Risk"
         headline="高風險：偵測到 ${SECCHECK_FAIL_COUNT} 項嚴重漏洞或安全異常，請立即處理！"
+        headline_en="HIGH RISK: ${SECCHECK_FAIL_COUNT} Critical Vulnerability or Security Anomaly Detected — Immediate Action Required!"
     elif [[ "$SECCHECK_WARN_COUNT" -gt 0 ]]; then
         card_cls="WARN"
         score_cls="warn"
         score_lbl="需複查"
         score_lbl_en="Review Needed"
         headline="中度風險：偵測到 ${SECCHECK_WARN_COUNT} 項待複查或建議強化項目"
+        headline_en="MEDIUM RISK: ${SECCHECK_WARN_COUNT} Warning or Hardening Item(s) Need Manual Review"
+    fi
+    local run_mode_en="Offline Local Mode"
+    if printf '%s' "$run_mode" | grep -q '線上'; then
+        run_mode_en="Online GitHub Mode"
     fi
 
     now_str="$(date '+%Y-%m-%d %H:%M')"
@@ -163,7 +170,7 @@ export_reports() {
         for m in $loaded_mods; do
             [[ -z "$m" ]] && continue
             mod_cnt=$((mod_cnt + 1))
-            mod_badges="${mod_badges}<span class='mod-badge'>$(html_escape "$m")</span>"
+            mod_badges="${mod_badges}<span class='mod-badge tr-cell'>$(html_escape "$m")</span>"
         done
         IFS="$old_ifs"
     fi
@@ -172,8 +179,8 @@ export_reports() {
     local clip_text clip_text_en
     clip_text="$(printf '【SecCheck-Toolkit Linux 資安檢查摘要】(v%s)\n掃描時間：%s | 模式：%s\n主機名稱：%s\n整體統計：健康評分 %d 分（%s）｜FAIL %d / WARN %d / OK %d / 總計 %d 項\n綜合判定：%s' \
         "$tool_ver" "$now_str" "$run_mode" "$host" "$score" "$score_lbl" "$SECCHECK_FAIL_COUNT" "$SECCHECK_WARN_COUNT" "$SECCHECK_OK_COUNT" "$total_cnt" "$headline")"
-    clip_text_en="$(printf '[SecCheck-Toolkit Linux Security Audit Summary] (v%s)\nScan Time: %s | Mode: %s\nHost: %s\nSummary: Health Score %d/100 (%s) | FAIL %d / WARN %d / OK %d / Total %d' \
-        "$tool_ver" "$now_str" "$run_mode" "$host" "$score" "$score_lbl_en" "$SECCHECK_FAIL_COUNT" "$SECCHECK_WARN_COUNT" "$SECCHECK_OK_COUNT" "$total_cnt")"
+    clip_text_en="$(printf '[SecCheck-Toolkit Linux Security Audit Summary] (v%s)\nScan Time: %s | Mode: %s\nHost: %s\nSummary: Health Score %d/100 (%s) | FAIL %d / WARN %d / OK %d / Total %d\nAssessment: %s' \
+        "$tool_ver" "$now_str" "$run_mode_en" "$host" "$score" "$score_lbl_en" "$SECCHECK_FAIL_COUNT" "$SECCHECK_WARN_COUNT" "$SECCHECK_OK_COUNT" "$total_cnt" "$headline_en")"
 
     # 3. 寫入現代化儀表板互動式 HTML 報告（與 Windows 版維持一致風格與互動功能）
     cat > "$html_path" <<EOF
@@ -244,6 +251,9 @@ td.col-note{color:#475569;min-width:200px}
 .badge.WARN{background:var(--amber-bg);color:#b45309;border-color:var(--amber-bd)}
 .badge.OK{background:var(--green-bg);color:var(--green);border-color:var(--green-bd)}
 .badge.INFO{background:var(--info-bg);color:var(--info);border-color:var(--info-bd)}
+.lang-en{display:none}
+body.is-en .lang-zh{display:none}
+body.is-en .lang-en{display:block}
 @media print{
   body{background:#fff;padding:0;font-size:11.5px}
   .header-actions,.toolbar,.mod-wrap{display:none!important}
@@ -261,7 +271,7 @@ td.col-note{color:#475569;min-width:200px}
       <div class="sub">
         <span><span data-i18n="lblTime">產生時間：</span>$(html_escape "$now_str")</span>
         <span><span data-i18n="lblHost">主機名稱：</span>$(html_escape "$host")</span>
-        <span><span data-i18n="lblMode">執行模式：</span>$(html_escape "$run_mode")</span>
+        <span><span data-i18n="lblMode">執行模式：</span><span data-i18n="modeText">$(html_escape "$run_mode")</span></span>
       </div>
     </div>
     <div class="header-actions">
@@ -285,8 +295,14 @@ td.col-note{color:#475569;min-width:200px}
   </details>
 
   <div class="action-card ${card_cls}">
-    <h3>$(html_escape "$host") — $(html_escape "$headline")</h3>
-    <p data-i18n="actionHint">請優先篩選「僅看 FAIL」檢視立即修補項目，特別留意 Linux Kernel 漏洞（如 CVE-2026-52910）、SSH 安全設定、高風險監聽埠與異常持久化後門。</p>
+    <div class="lang-zh">
+      <h3>$(html_escape "$host") — $(html_escape "$headline")</h3>
+      <p>請優先篩選「僅看 FAIL」檢視立即修補項目，特別留意 Linux Kernel 漏洞（如 CVE-2026-52910）、SSH 安全設定、高風險監聽埠與異常持久化後門。</p>
+    </div>
+    <div class="lang-en">
+      <h3>$(html_escape "$host") — $(html_escape "$headline_en")</h3>
+      <p>Filter by FAIL first to prioritize remediation, focusing on Linux Kernel CVEs (e.g. CVE-2026-52910), SSH hardening, exposed ports, and persistence IOCs.</p>
+    </div>
   </div>
 
   <div class="panel">
@@ -322,7 +338,7 @@ EOF
         eval_s="$(html_escape "$val" | sed 's/[[:space:]]*;[[:space:]]*/<br\/>/g')"
         est="$(html_escape "$st")"
         enote="$(html_escape "$note")"
-        printf '<tr data-idx="%d" data-host="%s" data-cat="%s" data-status="%s"><td class="col-host">%s</td><td class="col-cat">%s</td><td class="col-item">%s</td><td class="col-val">%s</td><td class="col-status"><span class="badge %s">%s</span></td><td class="col-note">%s</td></tr>\n' \
+        printf '<tr data-idx="%d" data-host="%s" data-cat="%s" data-status="%s"><td class="col-host">%s</td><td class="col-cat tr-cell">%s</td><td class="col-item tr-cell">%s</td><td class="col-val tr-cell">%s</td><td class="col-status"><span class="badge %s">%s</span></td><td class="col-note tr-cell">%s</td></tr>\n' \
             "$row_idx" "$eh" "$ecat" "$est" "$eh" "$ecat" "$eitem" "$eval_s" "$est" "$est" "$enote" >> "$html_path"
     done < "$SECCHECK_RECORDS_FILE"
 
@@ -341,7 +357,7 @@ var currentLang = '${default_lang}';
 var I18N = {
   zh: {
     title: 'SecCheck-Toolkit Linux 資安漏洞檢查報告 (v$(html_escape "$tool_ver"))',
-    lblTime: '產生時間：', lblHost: '主機名稱：', lblMode: '執行模式：',
+    lblTime: '產生時間：', lblHost: '主機名稱：', lblMode: '執行模式：', modeText: '$(html_escape "$run_mode")',
     btnCopy: '複製回報摘要', btnCopied: '✓ 已複製摘要！', btnPrint: '列印 / 匯出 PDF', btnLang: '🌐 English',
     kpiScore: '安全健康評分', kpiScoreHint: '整體評估：${score_lbl}',
     kpiFail: 'FAIL 嚴重異常', kpiFailHint: '建議優先立即處置',
@@ -358,7 +374,7 @@ var I18N = {
   },
   en: {
     title: 'SecCheck-Toolkit Linux Security Report (v$(html_escape "$tool_ver"))',
-    lblTime: 'Generated: ', lblHost: 'Host: ', lblMode: 'Mode: ',
+    lblTime: 'Generated: ', lblHost: 'Host: ', lblMode: 'Mode: ', modeText: '${run_mode_en}',
     btnCopy: 'Copy Summary', btnCopied: '✓ Summary Copied!', btnPrint: 'Print / Export PDF', btnLang: '🌐 繁體中文',
     kpiScore: 'Security Health Score', kpiScoreHint: 'Status: ${score_lbl_en}',
     kpiFail: 'Critical (FAIL)', kpiFailHint: 'Immediate remediation required',
@@ -374,11 +390,62 @@ var I18N = {
     visPrefix: 'Showing ', visSuffix: ' item(s)'
   }
 };
+var TR_RULES = [
+  ['作業系統、核心版本與 Linux 重大 CVE (含 CVE-2026-52910) 檢查', 'OS, Kernel & Linux Critical CVEs (incl. CVE-2026-52910)'],
+  ['OpenSSH、sudo 與高權限帳號安全檢查', 'OpenSSH, sudo & Privileged Account Audit'],
+  ['Web 服務、容器、對外監聽埠與防火牆檢查', 'Web Services, Containers, Exposed Ports & Firewall'],
+  ['持久化後門、可疑 SUID、WebShell 與異常程序 IOC 檢查', 'Persistence, Suspicious SUID, WebShell & IOC Check'],
+  ['作業系統發行版', 'OS Distribution'],
+  ['系統生命週期 (EOL)', 'OS End-of-Life (EOL)'],
+  ['目前運行核心版本', 'Running Kernel Version'],
+  ['待重新開機', 'Pending Reboot'],
+  ['BPF 緩解 (unprivileged_bpf_disabled)', 'BPF Mitigation (unprivileged_bpf_disabled)'],
+  ['待安裝安全更新', 'Pending Security Updates'],
+  ['OpenSSH 版本', 'OpenSSH Version'],
+  ['sudo 版本', 'sudo Version'],
+  ['sudo NOPASSWD 規則', 'sudo NOPASSWD Rules'],
+  ['非 root 之 UID 0 帳號', 'Non-root UID 0 Accounts'],
+  ['無密碼本機帳號', 'Passwordless Local Accounts'],
+  ['對外開放之高風險連接埠', 'Exposed High-Risk Listening Ports'],
+  ['監聽中網路連接埠總數', 'Total Listening Ports'],
+  ['Linux 本機防火牆', 'Linux Host Firewall'],
+  ['異常路徑或無檔案執行程序', 'Suspicious Temp/Fileless Processes'],
+  ['高風險目錄可疑 SUID 檔案 (root)', 'Suspicious Root SUID Files in High-Risk Dirs'],
+  ['可疑排程任務 (Crontab)', 'Suspicious Cron Jobs'],
+  ['網頁目錄近期異動檔', 'Recently Modified Web Files'],
+  ['SSH 登入失敗次數', 'SSH Failed Login Attempts'],
+  ['已限制非特權 BPF', 'Unprivileged BPF Restricted'],
+  ['允許非特權 BPF', 'Unprivileged BPF Allowed'],
+  ['快取中無待安裝安全更新', 'No pending security updates in cache'],
+  ['快取中無待安裝安全公告', 'No pending security advisories in cache'],
+  ['未發現高風險下載執行特徵', 'No suspicious download-exec patterns found'],
+  ['未發現', 'None Found'],
+  ['未安裝', 'Not Installed'],
+  ['運作中', 'Active'],
+  ['運行時間：', 'Uptime: ']
+];
+function translateHtmlToEn(zhHtml){
+  if (!zhHtml) return zhHtml;
+  var s = zhHtml;
+  s = s.replace(/\(近\s*(\d+)\s*天\)/g, '(Last $1 days)');
+  s = s.replace(/(\d+)\s*個安全套件待更新/g, '$1 security package(s) pending');
+  s = s.replace(/(\d+)\s*筆安全公告待更新/g, '$1 security advisory(ies) pending');
+  s = s.replace(/(\d+)\s*個/g, '$1');
+  s = s.replace(/(\d+)\s*次/g, '$1');
+  for (var i = 0; i < TR_RULES.length; i++){
+    if (s.indexOf(TR_RULES[i][0]) !== -1) s = s.split(TR_RULES[i][0]).join(TR_RULES[i][1]);
+  }
+  if (s === '否') s = 'No';
+  if (s === '是') s = 'Yes';
+  if (s === '無') s = 'None';
+  return s;
+}
 function applyLang(lang){
   currentLang = (lang === 'en') ? 'en' : 'zh';
   var d = I18N[currentLang];
   document.documentElement.lang = (currentLang === 'en') ? 'en' : 'zh-Hant';
   document.title = d.title;
+  if (currentLang === 'en') { document.body.classList.add('is-en'); } else { document.body.classList.remove('is-en'); }
   var els = document.querySelectorAll('[data-i18n]');
   for (var i = 0; i < els.length; i++){
     var k = els[i].getAttribute('data-i18n');
@@ -388,6 +455,16 @@ function applyLang(lang){
   for (var j = 0; j < phs.length; j++){
     var pk = phs[j].getAttribute('data-i18n-ph');
     if (d[pk] !== undefined) phs[j].setAttribute('placeholder', d[pk]);
+  }
+  var cells = document.querySelectorAll('.tr-cell');
+  for (var c = 0; c < cells.length; c++){
+    var el = cells[c];
+    if (!el.hasAttribute('data-zh-html')) {
+      var zhH = el.innerHTML;
+      el.setAttribute('data-zh-html', zhH);
+      el.setAttribute('data-en-html', translateHtmlToEn(zhH));
+    }
+    el.innerHTML = (currentLang === 'en') ? el.getAttribute('data-en-html') : el.getAttribute('data-zh-html');
   }
   var sortBtn = document.getElementById('riskSortBtn');
   if (sortBtn) sortBtn.textContent = riskSorted ? d.btnSortOn : d.btnSortOff;
